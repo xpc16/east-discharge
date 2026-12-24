@@ -170,6 +170,18 @@ node tests/check_site.mjs "$release"
 
 [EAST 路由片段](deploy/east.caddy) 与当前线上配置一致。首次配置时，将其放在 HTTPS 站点的首页处理块和默认反向代理块之间，备份并校验配置后再热重载。日常只更新网页时无需改动或重载 Caddy。
 
+### 恢复本次发布
+
+本机 Git 用 `deploy-20261224T110637Z` 标记源码，用 `site-20261224T110637Z` 保存实际上线的 89 个文件。重新编码 HLS 时压缩结果可能不同。需要原样恢复时，在空目录中解出站点快照，保留 `main` 的开发文件。
+
+```bash
+restore="$(mktemp -d)"
+git archive site-20261224T110637Z | tar -xf - -C "$restore"
+printf '%s\n' "$restore"
+```
+
+### 浏览器检查
+
 在线检查包括位形切换、正常降流与破裂、波形、视频前后跳转及多种屏幕尺寸。
 
 ```bash
