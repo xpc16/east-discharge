@@ -184,11 +184,13 @@
       color = f.dis ? C.red : C.mint;
     if (coil !== null) {
       S.coil = coil;
-      story.title = "PF" + (coil + 1) + " 的作用";
       story.body =
         coil === 8
-          ? "上偏滤器线圈 PF9 与 PF7 串联。白色箭头表示 PF9 单独对等离子体的作用，径向向外，垂直向上。"
-          : "外侧线圈 PF11 的电流与等离子体电流反向。它提供向内、向下的作用，与其他线圈一起保持平衡。";
+          ? "上偏滤器场线圈 PF9 与 PF7 串联，电流相同，匝数和位置不同。白色箭头突出 PF9 的贡献，向外、向上。"
+          : "外侧线圈 PF11 的电流与等离子体电流反向。白色箭头突出 PF11 的贡献，向内、向下。";
+    } else if (force && a.i === 6) {
+      story.body =
+        "箭头从磁轴与各线圈中心连线穿出磁面的位置起画。方向和长度来自各线圈对整个等离子体的力，箭头旁标出幅值。";
     } else if (cut && !f.dis) {
       story.title = "回到平顶";
       story.body =
@@ -234,13 +236,9 @@
     words("极向截面", 553, 157, 24, C.white, 550);
     label(f.topology, 683, 157, color);
     words(
-      coil !== null
-        ? "线圈电流  /  kA"
-        : force
-          ? "大半径方向力平衡"
-          : z
-            ? "局部放大  /  R – Z"
-            : "线圈电流  /  kA",
+      force && f.gs
+        ? "14 个 PF 线圈对等离子体的力"
+        : z ? "局部放大  /  R – Z" : "线圈电流  /  kA",
       1301,
       157,
       20,
@@ -252,12 +250,16 @@
     drawSection(f, 522, 194, 812, 719, z);
     S.tab = "waves";
     if (coil !== null) {
-      words("PF" + (coil + 1) + " 对等离子体的力", 555, 944, 21, C.white);
+      words("PF" + (coil + 1) + "　|F| " + fmt(Math.hypot(...f.bycoil[coil]), 1) + " kN", 555, 944, 21, C.white);
       words("R 向右，Z 向上", 1301, 944, 20, C.gray, 460, "right");
-    } else if (force) {
-      words("←  外部力", 555, 944, 20, C.aqua);
-      words("内部合计  →", 819, 944, 20, C.amber);
-      words("局部 J × B 与 −∇p", 1297, 944, 20, C.gray, 450, "right");
+    } else if (force && f.gs) {
+      words("CS  中央螺管", 555, 944, 20, Sim.coilGroups.cs.color);
+      words("DF  偏滤器场", 765, 944, 20, Sim.coilGroups.df.color);
+      words("外侧 PF", 981, 944, 20, Sim.coilGroups.outer.color);
+      const ruler = $("#legend .ruler");
+      line(c, [[1204 - parseFloat(ruler.style.width), 944], [1204, 944]], C.white, 2.5);
+      line(c, [[1197, 940], [1204, 944], [1197, 948]], C.white, 2.5);
+      words(ruler.parentElement.textContent, 1301, 944, 19, C.white, 460, "right", mono);
     } else if (f.gs) {
       line(
         c,
@@ -297,7 +299,6 @@
     const list = [...div.querySelectorAll(".row")].map((node) =>
       [...node.children].map((el) => el.textContent.trim()),
     );
-    if (force) list[2] = ["局部平衡条件", "J × B = ∇p"];
     if (coil !== null) {
       list[0] = ["PF" + (coil + 1) + " 电流", signed(f.pf[coil], 2) + " kA"];
       list[1] = ["径向广义力", signed(f.bycoil[coil][0]) + " kN"];
@@ -427,7 +428,8 @@
       const cut = t >= 81;
       const [a, b, r, q] = (cut ? crash : normal).find((k) => t >= k[0] && t < k[1]);
       const u = (t - a) / (b - a),
-        f = setTime(mix(r, q, u), "lsn", cut ? "disrupt" : "normal", t >= 44 && t < 51);
+        vectors = (t >= 20 && t < 32) || (t >= 44 && t < 51) || (t >= 67 && t < 76),
+        f = setTime(mix(r, q, u), "lsn", cut ? "disrupt" : "normal", vectors);
       dashboard(f, (t >= 8.5 && t < 20) || (t >= 38.5 && t < 51) || (t >= 85 && t < 95), S.force, cut);
     }
     c.restore();

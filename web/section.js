@@ -16,8 +16,9 @@
     line,
     dot,
     box,
-    stream,
-    near,
+    coils: windings,
+    forceScale,
+    forceVectors,
   } = Sim;
   const canvas = $("#rz"),
     tip = $("#mapTip"),
@@ -197,20 +198,23 @@
     text(c, "Z (m)", 10, 14, font - 1, "#7c94ab", "left", mono);
     text(c, "R (m)", w - 11, h - 11, font - 1, "#7c94ab", "right", mono);
   }
+  function highlighted() {
+    return S.hover >= 0 ? S.hover : S.rowHover >= 0 ? S.rowHover : S.tab === "coils" ? S.coil : -1;
+  }
   function coils(c, f) {
-    const { s, w, h, font, zoom } = view;
+    const { s, w, font, zoom } = view;
     if (zoom) return;
+    const active = highlighted();
     for (let i = 0; i < 14; i++) {
-      const coil = E.coils[i],
+      const coil = windings[i],
         I = f.pf[i],
         hot = Math.abs(I) / 12;
       const [x, y] = coords(coil.r, coil.z),
         a = coil.width * s,
         b = coil.height * s;
       const col = I >= 0 ? C.mint : C.amber,
-        sel = i === S.hover || (S.tab === "coils" && S.coil === i);
-      const linked =
-        (i === 6 || i === 7 || i === 8 || i === 9) && Math.abs(i - S.coil) === 2 && S.tab === "coils";
+        sel = i === active;
+      const linked = active >= 0 && active === coil.partner;
       c.save();
       if (sel || linked) {
         c.shadowBlur = 15;
@@ -253,32 +257,44 @@
       c.strokeRect(x - a / 2, y - b / 2, a, b);
       const central = i < 6,
         big = i >= 6 && i < 10;
+      const ink = sel ? "#ffffff" : S.force ? coil.color : "#c1d1df";
       let tx = central ? x - a / 2 - 11 : x + a / 2 + 12,
         side = central ? "right" : "left";
       if (big) {
-        tx = coords(1.405, 0)[0];
+        tx = coords(1.44, 0)[0];
+        // On a short section put the DF numbers to the left of their coils.
+        // Keep space both between the two serial windings and next to PF11/12.
+        const compact = s < 6.5 * font;
+        const labelX = compact ? coords(0.88, 0)[0] - 4.35 * font : tx;
+        const valueX = compact ? tx : tx + font * 4.75;
+        const dz = Math.abs(coil.z - windings[coil.partner].z);
+        const shift = Math.max(0, (1.27 * font - dz * s) / 2);
+        const textY = y + (i < 8 ? 1 : -1) * Math.sign(coil.z) * shift;
         line(
           c,
           [
             [x + a / 2 + 3, y],
-            [tx - 4, y],
+            [tx - 4, textY],
           ],
           "#5f7689",
           0.8,
         );
-        text(c, coil.name, tx, y, font, "#b6c4d2", "left", mono, 500);
-        text(c, signed(I, 2), tx + font * 3.25, y, font, col, "left", mono, 520);
+        text(c, coil.tag, labelX, textY, font - 0.4, coil.color, "left", mono, 650);
+        text(c, coil.name, labelX + font * 1.7, textY, font, ink, "left", mono, 540);
+        text(c, signed(I, 2), valueX, textY, font, col, "left", mono, 520);
         hit.push({
           i,
-          x1: x - a / 2 - 5,
-          x2: tx + font * 7.4,
-          y1: y - Math.max(11, b / 2 + 2),
-          y2: y + Math.max(11, b / 2 + 2),
+          x1: compact ? labelX - 3 : x - a / 2 - 5,
+          x2: valueX + font * 3.75,
+          y1: Math.min(textY - font * 0.58, y - b / 2),
+          y2: Math.max(textY + font * 0.58, y + b / 2),
         });
       } else {
-        const stacked = true;
-        const diff = stacked ? font * 0.61 : 0;
-        text(c, coil.name, tx, y - diff, font, sel ? "white" : "#adbdcd", side, mono, 500);
+        const diff = central ? Math.min(font * 0.61, 0.121 * s) : font * 0.61;
+        const hitHeight = central ? 0.25 * s : Math.max(14, b / 2 + 2);
+        if (central)
+          text(c, coil.tag, tx - font * 2.2, y - diff, font - 0.4, coil.color, side, mono, 650);
+        text(c, coil.name, tx, y - diff, font, ink, side, mono, 530);
         text(c, signed(I, 2), tx, y + diff, font + 0.2, col, side, mono, 550);
         line(
           c,
@@ -293,13 +309,13 @@
           i,
           x1: central ? tx - font * 4.3 : x - a / 2 - 5,
           x2: central ? x + a / 2 + 5 : tx + font * 4.3,
-          y1: y - Math.max(14, b / 2 + 2),
-          y2: y + Math.max(14, b / 2 + 2),
+          y1: y - hitHeight,
+          y2: y + hitHeight,
         });
       }
       c.restore();
     }
-    text(c, "PF / kA", w - 14, 15, font - 1, "#8ca2b9", "right", mono);
+    text(c, "I / kA", w - 14, 15, font - 1, "#8ca2b9", "right", mono);
   }
   function fluxPath(paths, lev, weight = 0) {
     const p = new Path2D(),
@@ -432,54 +448,98 @@
       text(c, "放电结束", x, y, font + 1, "#8499af", "center", sans, 540);
     }
   }
-  function arrow(c, from, to, color, thick = 2) {
-    const t = Math.atan2(to[1] - from[1], to[0] - from[0]),
-      n = Math.min(9, 5 + thick);
-    line(c, [from, to], color, thick);
-    c.fillStyle = color;
+  // Put the tip at the physical endpoint. Small forces keep their true
+  // length, with a proportionally smaller head rather than a minimum arrow.
+  function arrow(c, a, b, color, selected) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 0.05) return;
+    const width = Math.min(length * 0.27, selected ? 3.1 : 2.15);
+    const head = Math.min(length * 0.62, 4.2 * width);
+    const flare = head * 0.53;
+    c.save();
+    c.translate(...a);
+    c.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
     c.beginPath();
-    c.moveTo(...to);
-    for (const a of [t - 0.51, t + 0.51]) c.lineTo(to[0] - n * Math.cos(a), to[1] - n * Math.sin(a));
+    c.moveTo(0, -width / 2);
+    c.lineTo(length - head, -width / 2);
+    c.lineTo(length - head, -flare);
+    c.lineTo(length, 0);
+    c.lineTo(length - head, flare);
+    c.lineTo(length - head, width / 2);
+    c.lineTo(0, width / 2);
     c.closePath();
+    c.strokeStyle = "#071321";
+    c.lineWidth = Math.min(3.2, width * 1.25);
+    c.stroke();
+    c.fillStyle = selected ? "#ffffff" : color;
     c.fill();
+    c.restore();
+  }
+  function vectorLabels(c, vectors, active) {
+    // Spread crowded labels without moving the actual tails. In particular
+    // the two windings of each divertor circuit have very similar bearings.
+    const { w, h, font } = view;
+    const fs = clamp(font, 10, 15);
+    const pitch = Math.min((h - 66) / 10, fs * 1.96);
+    const margin = w < 380 ? 32 : Math.max(37, fs * 3.45);
+    const full = coords(1.361, 0)[0] >= margin + fs * 7.5;
+    const bw = fs * (full ? (w < 380 ? 7 : 7.45) : 3.5);
+    const bh = Math.min(pitch - 2, fs * 1.62);
+    text(c, full ? "|F| / kN" : "点选编号", w - 15, 14, fs - 1, "#99afc4", "right", mono);
+    for (const side of [-1, 1]) {
+      const items = vectors.filter((v) => (v.i < 10 ? -1 : 1) === side).sort((a, b) => a.a[1] - b.a[1]);
+      const left = side < 0 ? margin : w - bw - 14;
+      const edge = side < 0 ? left + bw : left;
+      // Mean-centre each cluster of labels that would otherwise overlap.
+      const rows = [];
+      items.forEach((v, j) => {
+        rows.push({ y: v.a[1] - pitch * j, n: 1 });
+        while (rows.length > 1 && rows.at(-1).y < rows.at(-2).y) {
+          const p = rows.pop(), q = rows.at(-1);
+          q.y = (q.y * q.n + p.y * p.n) / (p.n + q.n);
+          q.n += p.n;
+        }
+      });
+      let j = 0;
+      for (const row of rows) {
+        const base = clamp(row.y, 33, h - 34 - (items.length - 1) * pitch);
+        for (let k = 0; k < row.n; k++, j++) {
+          const { a, i, magnitude } = items[j];
+          const y = base + j * pitch, coil = windings[i];
+          const sel = active === i, col = sel ? "#ffffff" : coil.color;
+          line(c, [[edge, y], [edge - side * 6, y], a], col + (sel ? "ee" : "88"), sel ? 1.65 : 0.9);
+          box(c, left, y - bh / 2, bw, bh, 4, sel ? "#2f465b" : "#091522ed");
+          text(c, coil.name, left + fs * 0.38, y, fs, col, "left", mono, 600);
+          if (full) text(c, fmt(magnitude, 1), left + bw - fs * 0.38, y, fs, "#eef6ff", "right", mono);
+          hit.push({ i, x1: left, x2: left + bw, y1: y - pitch / 2, y2: y + pitch / 2 });
+        }
+      }
+    }
   }
   function forceLayer(c, f) {
-    const { s, font } = view,
-      [ox, oy] = coords(...f.axis);
-    if (S.tab === "coils") {
-      const [r, z] = f.bycoil[S.coil],
-        len = Math.hypot(r, z),
-        q = (0.6 * s * Math.sqrt(len / 450)) / Math.max(0.01, len);
-      const end = [ox + q * r, oy - q * z];
-      arrow(c, [ox, oy], end, "#0b1721", 5);
-      arrow(c, [ox, oy], end, "#f5f9ff", 2.4);
-    } else {
-      const r = s * 0.88 * Math.sqrt(Math.abs(f.fpf[0]) / 440);
-      const a = clamp(r, s * 0.15, s * 0.94);
-      for (const [sign, col, name, v] of [
-        [-1, C.aqua, "外部 PF", f.fpf[0]],
-        [1, C.amber, "内部合计", f.fint[0]],
-      ]) {
-        const p = [ox + sign * 6, oy],
-          q = [ox + sign * a, oy];
-        arrow(c, p, q, "#0b1529", 6);
-        arrow(c, p, q, col, 3.2);
-        const x = ox + sign * clamp(a * 0.85, 62, view.w / 2 - 70);
-        box(c, x - 47, oy - 45, 94, 40, 7, "#08141fee");
-        text(c, name, x, oy - 35, font, col, "center", sans, 580);
-        text(c, signed(v, 1) + " kN", x, oy - 18, font, col, "center", mono);
+    const active = highlighted();
+    const vectors = forceVectors(f, view.gain).map((v) => ({ ...v, a: coords(...v.from), b: coords(...v.to) }));
+    c.save();
+    c.setLineDash([3, 4]);
+    for (const { i, a } of vectors) {
+      const coil = windings[i];
+      if (!view.zoom) {
+        line(c, [coords(coil.r, coil.z), a], coil.color + (i === active ? "f5" : "70"), i === active ? 1.5 : 0.95);
       }
-      // Opposing local pinch and pressure forces, slightly displaced for legibility.
-      f.pinch.forEach(([r, z], i) => {
-        if (i === 0 || i === 4) return;
-        const off = (6 * N + i * 16) * 2,
-          a = coords(f.paths[off], f.paths[off + 1]);
-        const len = Math.hypot(r, z),
-          q = clamp(s * 0.155 * Math.sqrt(len / 110), 7, 38) / len;
-        arrow(c, a, [a[0] + q * r, a[1] - q * z], "#031924", 2.6);
-        arrow(c, a, [a[0] - q * r, a[1] + q * z], "#fff3cb", 2.2);
-      });
+      if (i === active) line(c, [a, coords(...f.axis)], "#f7fcffb0", 1.1);
     }
+    c.setLineDash([]);
+    if (view.zoom) vectorLabels(c, vectors, active);
+    // Longer arrows first so that a small neighbouring winding stays visible.
+    vectors.sort((a, b) => (a.i === active) - (b.i === active) || b.magnitude - a.magnitude);
+    for (const { i, a, b } of vectors) {
+      const col = windings[i].color, sel = i === active;
+      dot(c, ...a, sel ? 3.5 : 2.55, "#071321");
+      arrow(c, a, b, col, sel);
+      dot(c, ...a, sel ? 2.25 : 1.45, sel ? "#ffffff" : col);
+      hit.push({ i, a, b });
+    }
+    c.restore();
   }
   function equilibrium(c, f) {
     const { s, zoom, font } = view,
@@ -571,9 +631,9 @@
         line(c, pts, "#282042", 4.2);
         line(c, pts, "#ffdd87", 2.25);
       }
-      callout(c, pt, "X 点", "right", "#ffdd8d", 0.15 * s, pt[1] > 0 ? -5 : 5);
+      if (!S.force) callout(c, pt, "X 点", "right", "#ffdd8d", 0.15 * s, pt[1] > 0 ? -5 : 5);
     }
-    if (f.xp.length && zoom) {
+    if (f.xp.length && zoom && !S.force) {
       const pt = f.legs[1].at(-1);
       callout(c, pt, "打击点", "right", "#ffc085", 0.12 * s, pt[1] > 0 ? 8 : -8);
     }
@@ -600,9 +660,10 @@
       zoom = S.zoom;
     const font = clamp(Math.min(h / 50, w / 44), 10, 16);
     const s = zoom
-      ? Math.min((h - 46) / 2.47, (w - 56) / 1.99)
+      ? Math.min((h - 46) / 2.53, (w - 56) / 1.99)
       : Math.min((h - 40) / 4.22, (w - 2 * (40 + font * 4.3)) / 2.9);
-    view = { s, w, h, cx: w / 2 + 5, cy: h / 2 - 3, r: zoom ? 1.85 : 1.916, font, zoom };
+    const gain = S.force ? Sim.forceGain(f, zoom) : 1;
+    view = { s, w, h, cx: w / 2 + 5, cy: h / 2 - 3, r: zoom ? 1.85 : 1.916, font, zoom, gain };
     const key = [element.width, element.height, zoom, devicePixelRatio].join("_");
     if (!cache || token !== key) {
       cache = document.createElement("canvas");
@@ -620,15 +681,12 @@
     coils(c, f);
     if (element !== canvas) return;
     const legend = $("#legend");
+    const tick = [2, 5, 10, 20, 50, 100].find((kn) => kn * gain >= 67);
     const items = f.gs
       ? S.force
-        ? S.tab === "coils"
-          ? "<span>PF" +
-            (S.coil + 1) +
-            "　" +
-            fmt(Math.hypot(...f.bycoil[S.coil]), 1) +
-            " kN</span><span>R 向右，Z 向上</span>"
-          : '<span style="color:#69e9f4">← 外部力</span><span style="color:#ffb464">内部力 →</span><span>局部 J × B 与 −∇p</span>'
+        ? '<span class="cs">CS 中央螺管</span><span class="df">DF 偏滤器场</span>' +
+          '<span class="outer">外侧 PF</span><span><i class="ruler" style="width:' +
+          (tick * s * forceScale * gain).toFixed(2) + 'px"></i>' + tick + ' kN</span>'
         : '<span><i class="line"></i>最外闭合磁面</span><span><i class="axis"></i>磁轴</span><span><i class="dot gold"></i>' +
           (f.xp.length ? "打击点" : "接触点") +
           '</span><span>低<i class="bar"></i>高压</span>'
@@ -638,6 +696,7 @@
           ? "破裂瞬态示意 · 已停止平衡求解"
           : "退约束阶段 · 无平衡磁面";
     if (legend.dataset.content !== items) {
+      legend.classList.toggle("vectors", S.force && f.gs);
       legend.innerHTML = items;
       legend.dataset.content = items;
     }
@@ -646,7 +705,18 @@
     let b = canvas.getBoundingClientRect(),
       x = e.clientX - b.left,
       y = e.clientY - b.top;
-    return { x, y, k: hit.find((v) => x >= v.x1 && x <= v.x2 && y >= v.y1 && y <= v.y2)?.i ?? -1 };
+    let k = hit.find((v) => !v.a && x >= v.x1 && x <= v.x2 && y >= v.y1 && y <= v.y2)?.i ?? -1;
+    if (k < 0) {
+      let best = e.pointerType === "touch" ? 12 : 6;
+      for (const { a, b, i } of hit) {
+        if (!a) continue;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const u = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1));
+        const dist = Math.hypot(x - a[0] - dx * u, y - a[1] - dy * u);
+        if (dist < best) { best = dist; k = i; }
+      }
+    }
+    return { x, y, k };
   }
   function leave() {
     tip.hidden = true;
@@ -670,13 +740,13 @@
     }
     if (k >= 0) {
       canvas.style.cursor = "pointer";
-      const a = E.coils[k];
+      const a = windings[k];
       tip.innerHTML =
         "<b>" +
-        a.name +
+        a.name + " · " + a.tag +
         "　" +
         signed(f.pf[k], 3) +
-        " kA</b><span>" +
+        " kA</b><span>" + a.role + "</span><span>" +
         a.turns +
         " 匝 · R " +
         fmt(a.r, 3) +
@@ -684,9 +754,9 @@
         fmt(a.z, 3) +
         " m</span>" +
         (f.gs
-          ? "<span>对等离子体　Fᵣ " +
+          ? "<span>对等离子体　|F| " + fmt(Math.hypot(...f.bycoil[k]), 2) + " kN</span><span>F<sub>R</sub> " +
             signed(f.bycoil[k][0]) +
-            " / Fz " +
+            " / F<sub>Z</sub> " +
             signed(f.bycoil[k][1]) +
             " kN</span>"
           : "") +

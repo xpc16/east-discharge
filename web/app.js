@@ -280,6 +280,7 @@
   }
   function tab(k) {
     S.tab = k;
+    S.rowHover = -1;
     $$("[data-tab]").forEach((x) => {
       const active = x.dataset.tab === k;
       x.setAttribute("aria-selected", active);
@@ -351,16 +352,53 @@
   $("#play").onclick = play;
   $("#restart").onclick = () => seek(-0.2);
   $("#rate").onchange = (e) => (S.speed = e.target.value);
-  $("#scrub").oninput = (e) => seek(physical(+e.target.value / 100000));
-  $("#scrub").onpointermove = (e) => {
-    const r = $("#track").getBoundingClientRect(),
-      x = clamp((e.clientX - r.left) / r.width),
-      hint = $("#timeHint");
-    hint.textContent = timeString(physical(x * S.duration)) + " s";
+  const track = $("#track"), scrub = $("#scrub"), hint = $("#timeHint");
+  let dragPointer = null;
+  function positionOf(e) {
+    const r = track.getBoundingClientRect();
+    return clamp((e.clientX - r.left) / r.width);
+  }
+  function timelineHint(x) {
+    const t = physical(x * S.duration);
+    hint.textContent = stage(t).short + " · " + timeString(t) + " s";
     hint.hidden = false;
-    hint.style.left = x * 100 + "%";
+    hint.style.left = "clamp(55px," + x * 100 + "%,calc(100% - 55px))";
+  }
+  function movePlayhead(e) {
+    const x = positionOf(e);
+    timelineHint(x);
+    const t = physical(x * S.duration);
+    if (S.t !== t || S.playing || S.poster) seek(t);
+  }
+  // The keyboard still operates a native range. Pointer positions use the
+  // full painted track so UA-specific thumb widths never shift the time.
+  scrub.oninput = () => {
+    if (dragPointer === null) seek(physical((+scrub.value / +scrub.max) * S.duration));
   };
-  $("#scrub").onpointerleave = () => ($("#timeHint").hidden = true);
+  track.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0 || dragPointer !== null) return;
+    e.preventDefault();
+    dragPointer = e.pointerId;
+    track.setPointerCapture(e.pointerId);
+    track.classList.add("dragging");
+    movePlayhead(e);
+  };
+  track.onpointermove = (e) => {
+    if (dragPointer === e.pointerId) movePlayhead(e);
+    else if (dragPointer === null && e.pointerType !== "touch") timelineHint(positionOf(e));
+  };
+  track.onpointerleave = () => {
+    if (dragPointer === null) hint.hidden = true;
+  };
+  function finishScrub(e) {
+    if (dragPointer !== e.pointerId) return;
+    if (e.type === "pointerup") movePlayhead(e);
+    dragPointer = null;
+    if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId);
+    track.classList.remove("dragging");
+    hint.hidden = true;
+  }
+  track.onpointerup = track.onpointercancel = track.onlostpointercapture = finishScrub;
   $("#reset3d").onclick = () => torus?.reset();
   for (const k of ["force", "zoom", "loop"])
     $("#" + k).onclick = () => {
@@ -420,7 +458,17 @@
  <button class="action" id="compare">叠加参考边界点 · 5.109 s</button>
  <h3>读图与适用范围</h3>
  <p>R 向右，Z 向上。亮青线是最外闭合磁面，黄色叉号为 X 点，橙色光点表示材料接触。内部颜色表示相对热压强，亮度随中心温度调整。光迹与三维绕线仅示意方向与结构，不代表粒子速度。三维剖视隐藏了前方部分线圈，TF 外壳为示意轮廓。</p>
- <p>14 个 PF 线圈共用 12 个独立回路，正号与等离子体电流同向。点击线圈查看其对等离子体的径向广义力与垂直力。IC 电流取零，TF 电流按标称场比例估算。点击“受力”后，深色短箭头表示局部 J × B，浅色箭头表示 −∇p。</p>
+ <h3>EAST 线圈编号与回路</h3>
+ <p>14 个超导 PF 线圈接入 12 个独立回路。CS 和 DF 是其中两组的功能标识，图中保留 EAST 的 PF 编号。电流正号与等离子体电流同向。</p>
+ <table><tr><th>功能</th><th>编号</th><th>主要作用</th></tr>
+ <tr><td class="cs">中央螺管 CS</td><td>PF1–PF6</td><td>预磁、感应驱动与成形</td></tr>
+ <tr><td class="df">上偏滤器场 DF</td><td>PF7 + PF9</td><td>串联，调节上部磁场</td></tr>
+ <tr><td class="df">下偏滤器场 DF</td><td>PF8 + PF10</td><td>串联，调节下部磁场</td></tr>
+ <tr><td class="outer">外侧 PF</td><td>PF11–PF14</td><td>位置、三角度与外边界</td></tr></table>
+ <p>串联的两段电流相同，位置与匝数不同，各自的力单独计算。本模型将快速垂直控制线圈 IC1、IC2 电流设为零，TF 线圈电流按标称比例估算为 ${fmt(E.tf, 2)} kA。</p>
+ <h3>怎样读力矢量</h3>
+ <p>点击“受力”同时显示 14 个线圈对等离子体的作用。磁轴到线圈中心的连线与最外闭合磁面相交，交点作为绘图起点。每个箭头表示对整个等离子体电流柱积分得到的径向广义力和垂直力，不能用来读取边界局部应力或线圈本体载荷。</p>
+ <p>R 正向向右，Z 正向向上。箭长与合成幅值成正比。全景使用固定比例，放大视图在弱力阶段对全部箭头同步放大，图例显示当前标尺。点击箭头或线圈可查看分量。平顶阶段列出外部 PF 和内部合计的径向力。击穿和破裂等非平衡阶段不画受力箭头。</p>
  <p>零场仅指击穿区的极向场接近零。正常分支在 0.080 至 11.920 s 采用一系列准静态平衡。破裂从 7.500 s 开始，热猝灭取 0.7 ms，电流猝灭取 9 ms。未计算三维 MHD、涡流、热负荷与逃逸电子。请勿用此模型设计真实装置的放电控制。</p>
  <h3>导出与参考</h3>
  <div class="linkrow"><a download href="data/${code}.csv">当前方案 CSV</a><a href="data/validation.json" download>校验结果 JSON</a><a href="data/resolution.json" download>网格收敛</a><a href="README.md" target="_blank">模型说明</a></div>

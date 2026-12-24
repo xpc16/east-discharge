@@ -10,6 +10,9 @@
   --aqua: #63eed7;
   --blue: #76baff;
   --amber: #ffb361;
+  --cs: #d2acff;
+  --df: #56e7fb;
+  --outer: #ffc06a;
   --hot: #ff838b;
   --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft Yahei", system-ui, sans-serif;
@@ -85,7 +88,7 @@ a {
   max-width: 2140px;
   height: 100vh;
   height: 100dvh;
-  min-height: 695px;
+  min-height: 450px;
   display: flex;
   flex-direction: column;
   padding: 0 clamp(14px, 1.8vw, 40px);
@@ -377,6 +380,7 @@ h1 {
 #story {
   font-size: clamp(13px, 1.02vw, 18px);
   line-height: 1.78;
+  text-wrap: balance;
   color: #adbed0;
   letter-spacing: 0.012em;
 }
@@ -398,6 +402,17 @@ h1 {
 .stageDetail small {
   font-size: 0.88em;
   color: #9fb3c8;
+}
+.balance em {
+  font-style: normal;
+  color: var(--aqua);
+}
+.balance em + em {
+  color: var(--amber);
+}
+.balance b {
+  white-space: nowrap;
+  letter-spacing: -0.02em;
 }
 .section {
   background: #0a121d;
@@ -454,6 +469,22 @@ h1 {
   border-radius: 50%;
   border: 2px solid white;
   box-shadow: 0 0 3px #fff4;
+}
+.legend .cs, #coilRows .cs small, #modalBody .cs { color: var(--cs); }
+.legend .df, #coilRows .df small, #modalBody .df { color: var(--df); }
+.legend .outer, #coilRows .outer small, #modalBody .outer { color: var(--outer); }
+.legend .ruler {
+  position: relative;
+  height: 2px;
+  background: var(--text);
+}
+.legend .ruler::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: 0;
+  border-left: 6px solid var(--text);
+  border-block: 4px solid transparent;
 }
 .legend .xpoint {
   color: #ffd486;
@@ -572,7 +603,7 @@ h1 {
 #coilRows > button,
 #coilRows > .row {
   display: grid;
-  grid-template-columns: 0.8fr 1.1fr 1.15fr 1.15fr;
+  grid-template-columns: 1.24fr 0.95fr 1fr 1fr;
   gap: 3px;
   width: 100%;
   text-align: right;
@@ -586,10 +617,16 @@ h1 {
   font: 400 clamp(10px, 0.85vw, 14px) var(--sans);
   color: var(--dim);
 }
+#coilRows sub { line-height: 0; }
 #coilRows span:first-child {
   text-align: left;
 }
+#coilRows small {
+  margin-left: 0.55em;
+  font: 550 0.85em var(--mono);
+}
 #coilRows button:hover,
+#coilRows button.pointed,
 #coilRows button.selected {
   background: #1c3444;
 }
@@ -669,6 +706,10 @@ h1 {
   height: 26px;
   display: flex;
   align-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: pointer;
 }
 #segments,
 #progress {
@@ -696,16 +737,23 @@ h1 {
     0 0 0 5px #66efd528,
     0 0 10px #66efd544;
   z-index: 2;
+  cursor: grab;
 }
-#track input {
-  z-index: 3;
-  width: calc(100% + 16px);
-  height: 32px;
+#thumb::after {
+  content: "";
   position: absolute;
-  left: -8px;
+  inset: -8px;
+}
+#track.dragging, #track.dragging #thumb { cursor: grabbing; }
+#track.dragging #thumb { box-shadow: 0 0 0 7px #66efd540; }
+#track input {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  left: 0;
   margin: 0;
   opacity: 0;
-  cursor: ew-resize;
+  pointer-events: none;
 }
 #track:focus-within #thumb {
   box-shadow: 0 0 0 5px #66efd546;
@@ -725,7 +773,7 @@ h1 {
 #chapters button {
   flex: 1;
   line-height: 1.9;
-  min-width: 0;
+  min-width: max-content;
   color: var(--dim);
   font-size: clamp(11px, 0.93vw, 16px);
   font-weight: 450;
@@ -989,7 +1037,7 @@ dialog video {
     gap: 11px;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 759px), (max-width: 900px) and (orientation: portrait) {
   #app {
     height: auto;
     min-height: 100dvh;
@@ -1051,7 +1099,7 @@ dialog video {
     font-size: 14px;
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 759px) {
   #app {
     padding: 0 10px;
   }
@@ -1224,7 +1272,7 @@ dialog video {
     animation: none !important;
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 759px), (max-width: 900px) and (orientation: portrait) {
   .workspace {
     flex: none;
   }
@@ -1429,4 +1477,132 @@ dialog.comparison {
     padding: 1px 5px;
     margin-left: auto;
   }
+}
+
+/* Fit the dashboard to the actual viewport, including a short browser window.
+   Canvases retain their native pixel ratio and pointer coordinate system. */
+@media (min-width: 901px), (min-width: 760px) and (orientation: landscape) {
+  :root {
+    --gap: clamp(6px, min(1.12vw, 1.62dvh), 22px);
+    --pad: clamp(10px, min(1.35vw, 2.3dvh), 26px);
+  }
+  header { min-height: clamp(46px, 8.55dvh, 96px); }
+  .footnote { height: clamp(21px, 3.8dvh, 46px); }
+  .controls {
+    min-height: clamp(53px, 9.5dvh, 112px);
+    padding-block: clamp(4px, 1.1dvh, 14px);
+  }
+  .clock { min-width: clamp(87px, 7.85vw, 132px); }
+  .story {
+    grid-template-rows: minmax(0, 1.08fr) minmax(min-content, 1fr);
+    min-width: 0;
+  }
+  .narrative {
+    container-type: inline-size;
+    padding-block: clamp(8px, 3dvh - 7px, 27px);
+    gap: clamp(4px, 2.25dvh - 9px, 17px);
+  }
+  h1 { font-size: clamp(18px, min(9.3cqi, 3.15dvh), 34px); }
+  #story {
+    font-size: clamp(12px, min(4.8cqi, 1.85dvh), 18px);
+    line-height: 1.58;
+  }
+  .stageDetail {
+    gap: clamp(3px, 1.25dvh - 3px, 13px);
+    padding-top: clamp(5px, 1.65dvh - 3px, 18px);
+  }
+  .stageDetail .row { font-size: clamp(11px, min(4.52cqi, 1.7dvh), 15px); }
+  .stageDetail b { font-size: clamp(11px, min(4.66cqi, 1.75dvh), 17px); }
+  .stageDetail .balance b { font-size: clamp(10.5px, min(4.57cqi, 1.75dvh), 16px); }
+  #coilRows > button, #coilRows > .row {
+    height: clamp(14px, min(2.97dvh, 5dvh - 12.25px), 38px);
+  }
+  #coils { container-type: inline-size; }
+  #coilRows > button { font-size: clamp(11px, min(3.5cqi, 1.77dvh), 15px); }
+  .coilCopy { font-size: clamp(10.5px, min(3.5cqi, 1.7dvh), 15px); }
+  #slice.focused .legend { justify-content: center; gap: min(4vw, 60px); }
+}
+@container (max-width: 225px) {
+  .balance b i { display: none; }
+  .stageDetail .balance b { font-size: 10.5px; }
+}
+@media (min-width: 760px) and (max-height: 720px) {
+  .head, .section .head { min-height: 38px; padding-block: 2px; }
+  .head .icon { height: 31px; }
+  .tabs button { height: 37px; }
+  .legend { min-height: 31px; padding-block: 4px; }
+  .machineFoot { padding-block: 4px 7px; }
+  .story { grid-template-rows: minmax(0, 1fr) minmax(min-content, 1fr); }
+  .tabpage { padding-bottom: 8px; gap: 4px; }
+  .switch { padding: 3px; }
+  .switch button { height: 28px; }
+  .metrics { gap: 6px 4px; padding-top: 7px; }
+  .metrics strong { font-size: 14px; margin-top: 1px; }
+  .metrics span { font-size: 11px; }
+  #coilRows { margin-top: 4px; }
+  .coilCopy, .profileCopy { line-height: 1.45; }
+  .play { height: 36px; }
+  .controls { padding-block: 5px; }
+  #chapters button { line-height: 1.7; }
+}
+@media (min-width: 760px) and (max-height: 580px) {
+  #story { font-size: 11.7px; line-height: 1.46; }
+  .narrative { padding-block: 7px; }
+  .stageDetail { padding-top: 4px; gap: 2px; }
+  .story { grid-template-rows: minmax(0, 0.94fr) minmax(min-content, 1fr); }
+  .section .head, .head { min-height: 34px; padding-block: 1px; }
+  .tabs button { height: 33px; }
+  .machineFoot { padding-block: 2px 5px; }
+  .legend { min-height: 28px; }
+  .controls { padding-block: 3px; }
+  #chapters button { font-size: 11px; }
+  #track { height: 25px; }
+  .footnote { height: 21px; }
+}
+@media (min-width: 760px) and (max-width: 1010px) and (orientation: landscape) {
+  #app { padding-inline: 9px; }
+  :root { --pad: 10px; --gap: 7px; }
+  .workspace { grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.24fr) minmax(0, 1fr); }
+  .switch button { padding-inline: 6px; gap: 4px; font-size: 12px; }
+  .brand { gap: 6px; }
+  .brand img { width: 27px; }
+  .brand b { font-size: 20px; }
+  .topactions { gap: 6px; }
+  .topactions .icon { width: 30px; }
+  .section .head { padding-inline: 8px 5px; }
+  .section h2 { gap: 5px; font-size: 13px; }
+  .chip { padding-inline: 6px; gap: 3px; font-size: 12px; margin: 0; }
+  .head .icon { width: 29px; }
+  .tabs { padding-inline: 8px; gap: 5px; }
+  .tabs button { font-size: 12px; }
+  .legend { padding-inline: 7px; font-size: 10px; }
+  .legend .bar { width: 24px; }
+  #coilRows > .row, #coilRows > button { padding-inline: 2px; }
+  .narrative { padding-inline: 9px; }
+  .play { min-width: 77px; font-size: 12px; }
+  .controls { gap: 8px; }
+  .controls .icon { width: 27px; }
+  .speed select { padding-inline: 8px 21px; font-size: 12px; }
+}
+@media (min-width: 760px) and (max-width: 890px) and (orientation: landscape) {
+  .machineFoot { padding-inline: 8px; }
+  .machineFoot > span:first-child { white-space: nowrap; }
+  .machineFoot > span { gap: 3px; }
+  #drag svg { display: none; }
+  .step, #modelTag { font-size: 11px; }
+}
+@media (min-width: 760px) and (max-height: 530px) {
+  header { min-height: 42px; }
+  .controls { min-height: 50px; }
+  #track { height: 23px; }
+  .story { grid-template-rows: minmax(0, 1fr) 179px; }
+  .narrative { gap: 3px; padding-block: 6px; }
+  #story { font-size: 11.5px; line-height: 1.37; }
+  .stageDetail { gap: 1px; }
+  .stageDetail .row { line-height: 1.24; }
+  .machineFoot { padding-block: 1px 3px; }
+  .tabs button { height: 30px; }
+  .tabpage { gap: 2px; padding-bottom: 5px; }
+  #coilRows > button, #coilRows > .row { height: clamp(13px, 3dvh - 0.5px, 15px); }
+  .coilCopy { line-height: 1.28; }
 }

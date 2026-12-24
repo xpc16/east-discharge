@@ -40,6 +40,12 @@
     const X = (t) => 2 + ((w - 5) * (t - from)) / (to - from);
     const fs = clamp(Math.min(w / 25, h / (isCoil ? 5 : 31)), 11, 16);
     const step = (h - (isCoil ? 3 : 20)) / cols.length;
+    // Let labels use less vertical space on short screens, preserving the
+    // signal excursion even when the chart has only 38 px per channel.
+    const space = clamp((step - 40) / 36);
+    const header = isCoil && h < 75 ? 24 : mix(20, fs * 2.4 + 3, space);
+    const labelY = isCoil && h < 75 ? 10 : mix(10, fs * 1.32, space);
+    const marker = mix(0.77, 1, space);
     const tX = clamp(X(f.t), 2, w - 3);
     canvas.bounds = { from, to, w };
     c.lineJoin = "round";
@@ -48,13 +54,12 @@
       const [key, lab, sym, unit, limit, precision, col] = cols[i];
       const current = isCoil ? f.pf[S.coil] : f[key],
         val = fmt(current, precision);
-      const top = i * step,
-        short = isCoil && h < 75;
-      const y0 = top + (short ? 21 : fs * 2.4) + 3;
-      const y1 = top + step - (isCoil ? 2 : 8),
+      const top = i * step;
+      const y0 = top + header;
+      const y1 = top + step - (isCoil ? 2 : mix(4, 8, space)),
         min = isCoil ? -limit : 0;
       const Y = (v) => y1 - (y1 - y0) * clamp((v - min) / (limit - min));
-      const my = top + (short ? 10 : fs * 1.32);
+      const my = top + labelY;
       if (y1 <= y0 + 1 && isCoil) continue;
       text(c, lab, 1, my, fs, "#c9d7e5", "left", sans, 500);
       const area = c.measureText(lab).width;
@@ -158,9 +163,9 @@
         1,
       );
       c.setLineDash([]);
-      dot(c, tX, Y(current), 4.6, "#0c1625");
-      dot(c, tX, Y(current), 3.25, col);
-      dot(c, tX, Y(current), 1.35, "#fff");
+      dot(c, tX, Y(current), 4.6 * marker, "#0c1625");
+      dot(c, tX, Y(current), 3.25 * marker, col);
+      dot(c, tX, Y(current), 1.35 * marker, "#fff");
       c.restore();
     }
   }
@@ -207,59 +212,59 @@
       }
     });
   }
-  const items = E.coils.slice(0, 14);
+  const items = Sim.coils;
   $("#coilRows").innerHTML =
-    '<div class="row"><span>线圈</span><span>I / kA</span><span>Fᵣ / kN</span><span>Fz / kN</span></div>' +
+    '<div class="row"><span>线圈</span><span>I / kA</span><span>F<sub>R</sub> / kN</span><span>F<sub>Z</sub> / kN</span></div>' +
     items
       .map(
         (it, i) =>
           '<button data-coil="' +
           i +
-          '"><span>' +
-          it.name +
+          '" class="' + it.group + '" title="' + it.name + " · " + it.role + '"><span>' +
+          it.name + '<small>' + it.tag + "</small>" +
           "</span><span></span><span></span><span></span></button>",
       )
       .join("");
   const buttons = $$("#coilRows button");
-  buttons.forEach((b, i) =>
+  buttons.forEach((b, i) => {
     b.addEventListener("click", () => {
       S.coil = i;
       Sim.repaint();
-    }),
-  );
+    });
+    b.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "touch") return;
+      S.rowHover = i;
+      Sim.drawSection(S.frame);
+    });
+    b.addEventListener("pointerleave", () => {
+      S.rowHover = -1;
+      Sim.drawSection(S.frame);
+    });
+  });
   function coils(f) {
     for (let i = 0; i < 14; i++) {
       const b = buttons[i],
         v = f.pf[i],
         cells = b.children;
       b.classList.toggle("selected", S.coil === i);
+      b.classList.toggle("pointed", S.hover === i);
+      b.setAttribute("aria-pressed", S.coil === i);
       cells[1].textContent = signed(v, 2);
       cells[1].style.color = v >= 0 ? C.mint : C.amber;
       for (let j = 0; j < 2; j++) cells[2 + j].textContent = f.gs ? signed(f.bycoil[i][j], 1) : "—";
     }
     canvasChart($("#coilHistory"), f, true);
-    const k = S.coil,
-      a = E.coils[k],
-      role =
-        k < 6
-          ? "中央螺管 · 感应与成形"
-          : k < 10
-            ? k % 2
-              ? "下偏滤器 · PF8 与 PF10 串联"
-              : "上偏滤器 · PF7 与 PF9 串联"
-            : k < 12
-              ? "垂直场与径向平衡"
-              : "位置与边界控制";
+    const k = S.coil, a = items[k];
     $("#coilCopy").innerHTML =
       "<b>" +
-      a.name +
+      a.name + " " + a.tag +
       "　" +
       a.turns +
       " 匝</b>　" +
-      role +
-      "<br>表中为线圈对等离子体的力。TF 约 " +
-      fmt(E.tf, 2) +
-      " kA，IC1 / 2 均为 0。";
+      a.role +
+      (f.gs
+        ? "<br>对等离子体　<b>|F| " + fmt(Math.hypot(...f.bycoil[k]), 2) + " kN</b>　+R →　+Z ↑"
+        : "<br>当前阶段不计算准静态平衡力。");
   }
   function profiles(f) {
     const plot = setup($("#radial"));
@@ -270,8 +275,9 @@
       $("#profileCopy").textContent = "仅在闭合磁面存在的准静态阶段计算温度、密度和电流密度分布。";
       return;
     }
-    const fs = clamp(w / 25, 11, 17),
-      colH = (h - 24) / 4;
+    const colH = (h - 24) / 4;
+    const fs = clamp(Math.min(w / 25, colH / 5.4), 11, 17);
+    const space = clamp((colH - 52) / 36);
     const pressure = (r) => Math.max(0, 1 - r * r) ** (1 + f.alpha);
     const density = (r) => 0.2 + 0.8 * Math.max(0, 1 - r * r) ** 0.43;
     const major = (r) => {
@@ -302,17 +308,18 @@
     ];
     profiles.forEach(([lab, unit, func, other, col], i) => {
       const top = i * colH,
-        gt = top + fs * 2.6,
-        gb = top + colH - 12;
+        labelY = top + fs * mix(1, 1.35, space),
+        gt = top + fs * mix(2, 2.6, space),
+        gb = top + colH - mix(5, 12, space);
       const vals = Array.from({ length: 129 }, (_, j) => func(j / 128)),
         peak = Math.max(...vals) * 1.04;
-      text(c, lab, 0, top + fs * 1.35, fs, "#cad9e8", "left", sans, 540);
-      text(c, unit, w, top + fs * 1.35, fs - 1, C.gray, "right");
+      text(c, lab, 0, labelY, fs, "#cad9e8", "left", sans, 540);
+      text(c, unit, w, labelY, fs - 1, C.gray, "right");
       text(
         c,
         fmt(func(0)) + (other ? " / " + fmt(other(0)) : ""),
         w - 6 - c.measureText(unit).width,
-        top + fs * 1.35,
+        labelY,
         fs * 1.21,
         col,
         "right",

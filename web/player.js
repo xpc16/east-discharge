@@ -23,6 +23,59 @@
     dim: "#788ca1",
   };
   const labels = { lsn: "下单零", usn: "上单零", dn: "双零", lim: "限制器" };
+  // EAST numbers the CS and divertor windings within the PF set. Circuit
+  // partners share a lead current, but occupy different positions and exert
+  // different forces. Never merge their contributions or count them twice.
+  const coilGroups = {
+    cs: { tag: "CS", name: "中央螺管", color: "#d2acff" },
+    df: { tag: "DF", name: "偏滤器场", color: "#56e7fb" },
+    outer: { tag: "外侧", name: "外侧极向场", color: "#ffc06a" },
+  };
+  const coils = E.coils.slice(0, 14).map((coil, i) => {
+    const group = i < 6 ? "cs" : i < 10 ? "df" : "outer";
+    const partner = [8, 9, 6, 7][i - 6] ?? -1;
+    const role = group === "cs" ? "中央螺管 · 感应与成形"
+      : group === "df" ? (coil.z > 0 ? "上" : "下") + "偏滤器场 · 与 " + E.coils[partner].name + " 串联"
+      : i < 12 ? "外侧极向场 · 三角度与边界" : "外侧极向场 · 位置与边界";
+    const { tag, color } = coilGroups[group];
+    return { ...coil, group, tag, color, partner, role };
+  });
+  // Diagram scale in R-Z drawing metres per kN, independent of time and case.
+  const forceScale = 0.0016;
+  function forceGain(f, zoom) {
+    if (!zoom || !f.gs) return 1;
+    // One common magnification for a weak discharge, never one per coil.
+    const peak = Math.max(...f.bycoil.map(([r,z]) => Math.hypot(r,z)));
+    return peak > 0 ? clamp(110 / peak, 1, 24) : 1;
+  }
+  function forceVectors(f, gain = 1) {
+    if (!f.gs) return [];
+    const [r0, z0] = f.axis, p = f.paths;
+    const offset = (E.levels.length - 1) * E.samples * 2;
+    const vectors = [];
+    for (const [i, coil] of coils.entries()) {
+      const dr = coil.r - r0, dz = coil.z - z0;
+      // Intersect the ray from O to the winding centre with each edge of
+      // the *displayed* LCFS, including the closing edge and any X points.
+      let t = Infinity;
+      for (let j = offset, k = p.length - 2; j < p.length; k = j, j += 2) {
+        const er = p[j] - p[k], ez = p[j + 1] - p[k + 1];
+        const det = dr * ez - dz * er;
+        if (Math.abs(det) < 1e-14) continue;
+        const r = p[k] - r0, z = p[k + 1] - z0;
+        const u = (r * dz - z * dr) / det;
+        if (u < -1e-9 || u > 1 + 1e-9) continue;
+        const along = (r * ez - z * er) / det;
+        if (along > 0 && along <= 1 && along < t) t = along;
+      }
+      if (!Number.isFinite(t)) continue;
+      const [fr, fz] = f.bycoil[i];
+      const from = [r0 + t * dr, z0 + t * dz];
+      const to = [from[0] + gain * forceScale * fr, from[1] + gain * forceScale * fz];
+      vectors.push({ i, from, to, fr, fz, magnitude: Math.hypot(fr, fz) });
+    }
+    return vectors;
+  }
   const data = {};
   const state = {
     config: "lsn",
@@ -37,6 +90,7 @@
     zoom: false,
     coil: 8,
     hover: -1,
+    rowHover: -1,
     reference: false,
     capture: false,
   };
@@ -266,38 +320,36 @@
       kv("环电压  Vₗₒₒₚ", f.vl, 2, "V") +
       kv("等离子体电流  Iₚ", f.ip, 1, "kA") +
       kv("欧姆加热  PΩ", f.ohm, 3, "MW");
-    let body = "",
-      detail = "",
-      title = a.label;
+    let body = "", detail = "";
     if (a.i === 0) {
-      body = "中央螺管预充磁，外部线圈抵消击穿区的极向杂散场。此时环向场已经建立，腔内尚无闭合等离子体磁面。";
+      body = "中央螺管 CS（PF1–PF6）预充磁。其余 PF 线圈配合抵消击穿区的极向杂散场，环向场已经建立。";
       detail =
         kv("击穿区最大杂散场", E.vac.max, 3, "mT") +
         kv("环向场  Bₜ", E.bt, 3, "T") +
         kv("初始磁通  Φ", f.phi, 3, "Wb");
     } else if (a.i === 1) {
-      body = "中央螺管电流下降，感应环电场加速种子电子。电子碰撞氘气，引发雪崩电离，逐渐形成环向电流。";
+      body = "CS 电流下降，磁通变化产生环向电场。种子电子加速碰撞氘气，引发雪崩电离，形成等离子体电流。";
       detail =
         kv("击穿环电压（初始）", 5.5, 1, "V") +
         kv("初始环电场 · R = 1.60 m", 5.5 / (2 * Math.PI * 1.6), 2, "V/m") +
         kv("等离子体电流", f.ip, 1, "kA");
     } else if (a.i === 2) {
       body =
-        "初生电流柱在高场侧限制器附近建立闭合磁面。外加垂直场提供向内的径向力，平衡电流环向外扩张的趋势。";
+        "高场侧限制器附近出现闭合磁面。中央螺管与外侧线圈共同调节磁通，电流柱逐渐扩大。";
       detail =
         kv("小半径  a", f.a, 3, "m") +
         kv("等离子体体积", f.vol, 2, "m³") +
-        kv("极向场线圈径向力", f.fpf?.[0], 1, "kN");
+        kv("CS · PF1 电流", f.pf[0], 2, "kA");
     } else if (a.i === 3) {
       body = lim
-        ? "调节外部线圈，把截面拉长并保持内侧相切。限制器直接限定最外闭合磁面，无分离面 X 点。"
-        : "调节偏滤器线圈与外侧线圈，拉长截面。" +
+        ? "偏滤器场线圈 DF 参与调形。内侧磁面仍与限制器相切，未形成分离面 X 点。"
+        : "偏滤器场线圈 DF（PF7–PF10）与外侧线圈拉长截面。" +
           dir +
           "的极向场逐渐抵消，准备形成" +
           (id === "dn" ? "两个 X 点。" : "一个 X 点。");
       detail =
-        kv("上偏滤器  PF7 / 9", f.pf[6], 2, "kA") +
-        kv("下偏滤器  PF8 / 10", f.pf[7], 2, "kA") +
+        kv("上 DF · PF7 / PF9", f.pf[6], 2, "kA") +
+        kv("下 DF · PF8 / PF10", f.pf[7], 2, "kA") +
         kv("拉长比  κ", f.k, 2, "");
     } else if (a.i === 4) {
       body = lim
@@ -313,14 +365,15 @@
       detail = heat;
     } else if (a.i === 6) {
       body = lim
-        ? "电流进入平顶，最外层磁面与内侧限制器相切。辅助加热补偿能量损失，粒子源维持等离子体密度。"
-        : "电流维持在约 450 kA。加热与能量损失接近平衡，调节加料可改变密度。" +
-          dir +
-          "的 X 点引导边缘粒子流向靶板。";
+        ? "电流进入平顶，最外层磁面与限制器相切。PF 线圈的向内作用与等离子体内部的扩张趋势平衡。"
+        : "电流维持在约 450 kA。" + dir +
+          "的 X 点引导边缘粒子流向靶板。PF 线圈的向内作用平衡内部扩张力。";
       detail =
         kv("吸收功率（含欧姆）", f.pin, 2, "MW") +
-        kv("有效粒子源", f.fuel, 2, "10²⁰ s⁻¹") +
-        kv("能量约束时间  τᴇ", f.tau, 1, "ms");
+        kv("能量约束时间  τᴇ", f.tau, 1, "ms") +
+        '<div class="row balance" title="径向广义力，向大半径为正。左值为全部 PF 线圈贡献，右值为自场、环向场与压力之和。">' +
+        '<span>径向力平衡</span><b><em><i>PF </i>' + signed(f.fpf[0]) + '</em> / <em><i>内部 </i>' +
+        signed(f.fint[0]) + '</em> <small>kN</small></b></div>';
     } else if (state.end === "normal") {
       if (a.i === 7) {
         body =
@@ -348,16 +401,7 @@
       detail =
         kv("距破裂触发", ms, 2, "ms") + kv("剩余热储能", f.w, 2, "kJ") + kv("等离子体电流", f.ip, 1, "kA");
     }
-    if (state.force && f.gs) {
-      title = "径向力平衡";
-      body =
-        "极向场线圈提供向内的合力。电流环自场、环向场和压力的径向作用与之平衡。箭头表示大半径方向的广义力。";
-      detail =
-        kv("外部线圈 · 向内", f.fpf[0], 1, "kN") +
-        kv("内部合计 · 向外", f.fint[0], 1, "kN") +
-        kv("垂直合力", f.fpf[1] + f.fint[1], 3, "kN");
-    }
-    return { body, detail, title };
+    return { body, detail, title: a.label };
   }
   prepare();
   window.Sim = {
@@ -373,6 +417,11 @@
     sans,
     colors,
     labels,
+    coils,
+    coilGroups,
+    forceScale,
+    forceGain,
+    forceVectors,
     data,
     register,
     state,
