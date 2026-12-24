@@ -1,6 +1,6 @@
 # EAST 托卡马克放电演化
 
-[打开在线演示](https://47.101.29.131/east/) 或双击本地 [index.html](index.html)。Mac 上也可以双击 [启动 EAST.command](启动%20EAST.command)。网页、三维视图、波形、数据和 [视频](media/EAST.mp4) 均可离线使用，无需安装运行环境或启动服务器。
+[返回演示](./) · [播放视频](media/EAST.mp4)
 
 这是以 EAST 装置几何和公开算例为参照的教学模拟。电流、边界控制目标、加热和加料时序由算例给定。模型求解每个时刻的轴对称磁平衡与零维热量、粒子收支。它没有复原一整炮的全部实验信号，不能用于装置控制、热负荷评估或破裂预测。
 
@@ -56,7 +56,7 @@ TF 参数依据 [EAST 超导磁体综述](https://link.springer.com/article/10.1
 
 ### 3. 自由边界逆平衡
 
-[平衡求解器](model/equilibrium.py) 采用 ψ = R Aφ，单位 Wb/rad。采用以下轴对称关系。
+平衡求解器 采用 ψ = R Aφ，单位 Wb/rad。采用以下轴对称关系。
 
 ```text
 B_R = −(∂ψ/∂Z)/R                B_Z = (∂ψ/∂R)/R
@@ -71,7 +71,7 @@ p = p₀ s^(α+1)                   Jφ = (cₚ R + cꜰ/R) s^α
 
 PF 电流通过约束最小二乘反演，优先靠近参考电流程序。约束包含内外边界等磁通、X 点处梯度为零、边界磁通时序和限制器相切条件。成形时连续改变约束权重。边界环电压使用给定边界磁通的负时间导数。电流和边界磁通均为给定程序，没有联立求解等离子体电阻扩散和 PF 电源电路。方法可对照 [FreeGS 平衡构造](https://freegs.readthedocs.io/en/stable/creating_equilibria.html) 与 [FreeGSNKE 的 EAST 前向算例](https://docs.freegsnke.com/notebooks/example07d%20-%20east)。这里的逆求解器为本项目实现。
 
-[磁面与受力诊断](model/diagnostics.py) 从 ψ 等值线提取 12 层闭合磁面，每层 128 点。用插值与法向 Newton 修正细化轮廓。X 点处的两条偏滤器腿取自非常靠近分离面的开放等值线，裁切到第一处材料相交点，打击点为近似位置。q₉₅ 由 ψ_N = 0.95 的闭合路径积分求得。βₚ 使用周长平均极向场 μ₀Iₚ/Lₚ，κ 用截面高宽比，δ 用上下三角度的平均值。
+磁面与受力诊断 从 ψ 等值线提取 12 层闭合磁面，每层 128 点。用插值与法向 Newton 修正细化轮廓。X 点处的两条偏滤器腿取自非常靠近分离面的开放等值线，裁切到第一处材料相交点，打击点为近似位置。q₉₅ 由 ψ_N = 0.95 的闭合路径积分求得。βₚ 使用周长平均极向场 μ₀Iₚ/Lₚ，κ 用截面高宽比，δ 用上下三角度的平均值。
 
 ```text
 |q| = |F|/(2π) ∮ dl / (R |∇ψ|)
@@ -83,7 +83,7 @@ F_R 是对大半径变化做功的广义力。绕环一周的水平笛卡尔合�
 
 ### 4. 加热、粒子与能量
 
-[放电时序](model/scenario.py) 用 1 ms 步长分段指数积分。第一次平衡计算的体积、半径和弦平均因子反馈给收支模型，第二次平衡计算使用更新后的热储能。外加功率程序依次投入 LH 0.85 MW、EC 1.15 MW、NBI 2.0 MW。各自吸收系数取 0.76、0.91 和 0.82。欧姆功率使用经验有效电阻压降。加料量指扣除回收等影响后的有效粒子源，不能直接换算为阀门流量。
+放电时序 用 1 ms 步长分段指数积分。第一次平衡计算的体积、半径和弦平均因子反馈给收支模型，第二次平衡计算使用更新后的热储能。外加功率程序依次投入 LH 0.85 MW、EC 1.15 MW、NBI 2.0 MW。各自吸收系数取 0.76、0.91 和 0.82。欧姆功率使用经验有效电阻压降。加料量指扣除回收等影响后的有效粒子源，不能直接换算为阀门流量。
 
 ```text
 dN/dt = S − N/τp                 dW/dt = P_abs − W/τE
@@ -132,58 +132,4 @@ nₑ = n₀ (0.20 + 0.80 s^0.43)     p = nₑ (Tₑ + Tᵢ)
 | PF_Fr, PF_Fz, Fint_r, Fint_z, PF*_Fr, PF*_Fz | 全部 PF、内部项以及各 PF 对等离子体的作用，kN |
 | res | 归一化非线性残差 |
 
-网页在本地解码以 0.05 mm 步长量化的磁面坐标，在相邻计算时刻线性插值。屏幕每一帧不重新解偏微分方程。以下命令仅供重新计算及开发使用。在项目根目录执行，需要 Python 3.12、uv、Node.js、npm。视频导出另需 Chrome 和带 libx264 的 FFmpeg。
-
-```bash
-uv venv -p 3.12
-uv pip install -r requirements.txt
-npm ci
-npm run model
-npm run build:3d
-npm test
-.venv/bin/python -m tools.resolution
-.venv/bin/python tools/movie.py
-.venv/bin/python tools/check_browser.py chrome --video
-.venv/bin/python tools/package_web.py
-```
-
-模型可独立使用随包的两份 XML 和 reference.json 重建，无需下载 MDSplus 档案。若要从上游原始切片复核摘要，可在 .work/PF 放置上面指定版本的仓库，然后运行 tools/read_reference.py。三维视图源代码在 tools/torus.js，打包后使用 [Three.js 的 MIT 许可](web/THREE-LICENSE.txt)。
-
-静态分发包仅包含网页、必要数据、说明、许可证和视频。解压后保持 index.html 与 web、data、media 的相对位置。
-
-## 发布与验收
-
-在项目根目录运行以下命令，生成新的静态站点目录并检查离线包。
-
-```bash
-release=".work/publish/$(date -u +%Y%m%dT%H%M%SZ)"
-.venv/bin/python tools/package_web.py --site "$release" --hls
-node tests/check_site.mjs "$release"
-.venv/bin/python tools/check_package.py
-```
-
-在线版对磁面坐标做可逆差分编码，先显示下单零位形，随后加载其他三组数据。上面的 Node 测试逐帧比对在线版和离线版的解码结果。
-
-`--hls` 使用 FFmpeg 为网页另生成每段 2 秒的 1080p 视频。浏览器支持原生 HLS 时按段加载，不支持时播放原始 MP4。下载按钮和离线包均使用原始文件。若只需要 MP4，可省略 `--hls`。
-
-按本机的《Caddy 路径部署指南》，只将 `$release/` 内的文件上传到新的 `/srv/east-discharge/releases/<UTC 时间戳>/` 目录。核对各文件的 SHA-256 和 Caddy 的读取权限后，原子切换 `/srv/east-discharge/current` 软链接。保留旧版本，以便在验收失败时切回。
-
-[EAST 路由片段](deploy/east.caddy) 与当前线上配置一致。首次配置时，将其放在 HTTPS 站点的首页处理块和默认反向代理块之间，备份并校验配置后再热重载。日常只更新网页时无需改动或重载 Caddy。
-
-### 恢复本次发布
-
-本机 Git 用 `deploy-20261224T110637Z` 标记源码，用 `site-20261224T110637Z` 保存实际上线的 89 个文件。重新编码 HLS 时压缩结果可能不同。需要原样恢复时，在空目录中解出站点快照，保留 `main` 的开发文件。
-
-```bash
-restore="$(mktemp -d)"
-git archive site-20261224T110637Z | tar -xf - -C "$restore"
-printf '%s\n' "$restore"
-```
-
-### 浏览器检查
-
-在线检查包括位形切换、正常降流与破裂、波形、视频前后跳转及多种屏幕尺寸。
-
-```bash
-.venv/bin/python tools/check_browser.py chrome --video --url https://47.101.29.131/east/
-```
+三维视图使用 [Three.js](web/THREE-LICENSE.txt)。
