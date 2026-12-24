@@ -157,16 +157,20 @@ npm test
 
 ```bash
 release=".work/publish/$(date -u +%Y%m%dT%H%M%SZ)"
-.venv/bin/python tools/package_web.py --site "$release"
+.venv/bin/python tools/package_web.py --site "$release" --hls
 node tests/check_site.mjs "$release"
 .venv/bin/python tools/check_package.py
 ```
 
 在线版对磁面坐标做可逆差分编码，先显示下单零位形，随后加载其他三组数据。上面的 Node 测试逐帧比对在线版和离线版的解码结果。
 
-只将 `$release/` 内的文件发布到网站。按本机的《Caddy 路径部署指南》上传到新的版本目录，校验成功后切换 `current` 软链接。已有 `/east/` 路由时无需重载 Caddy。保留旧版本，以便在验收失败时切回。
+`--hls` 使用 FFmpeg 为网页另生成每段 2 秒的 1080p 视频。浏览器支持原生 HLS 时按段加载，不支持时播放原始 MP4。下载按钮和离线包均使用原始文件。若只需要 MP4，可省略 `--hls`。
 
-在线检查包括位形切换、正常降流与破裂、波形、视频播放及多种屏幕尺寸。
+按本机的《Caddy 路径部署指南》，只将 `$release/` 内的文件上传到新的 `/srv/east-discharge/releases/<UTC 时间戳>/` 目录。核对各文件的 SHA-256 和 Caddy 的读取权限后，原子切换 `/srv/east-discharge/current` 软链接。保留旧版本，以便在验收失败时切回。
+
+[EAST 路由片段](deploy/east.caddy) 与当前线上配置一致。首次配置时，将其放在 HTTPS 站点的首页处理块和默认反向代理块之间，备份并校验配置后再热重载。日常只更新网页时无需改动或重载 Caddy。
+
+在线检查包括位形切换、正常降流与破裂、波形、视频前后跳转及多种屏幕尺寸。
 
 ```bash
 .venv/bin/python tools/check_browser.py chrome --video --url https://47.101.29.131/east/

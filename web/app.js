@@ -518,16 +518,34 @@
     };
     compare();
   };
-  $("#film").onclick = () =>
+  $("#film").onclick = () => {
     show(
       "放电全过程 · 视频",
       `
-  <video src="media/EAST.mp4" controls autoplay muted playsinline></video>
+  <video controls autoplay muted playsinline></video>
   <div class="linkrow"><a class="action" href="media/EAST.mp4" download>保存视频 MP4</a><span>含四种位形、正常降流与破裂慢放</span></div>`,
       true,
     );
+    const video = $("#modalBody video");
+    const stream = $("#app").dataset.hls;
+    const original = "media/EAST.mp4";
+    if (stream && location.protocol !== "file:" && video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.addEventListener("error", () => {
+        if (video.isConnected) video.src = original;
+      }, { once: true });
+      video.src = stream;
+    } else {
+      video.src = original;
+    }
+  };
   $("#close").onclick = () => modal.close();
   modal.onclose = () => {
+    const video = $("#modalBody video");
+    if (video) {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    }
     $("#modalBody").innerHTML = "";
     modal.classList.remove("comparison");
     repaint();

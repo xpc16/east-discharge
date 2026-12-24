@@ -4,6 +4,8 @@ import argparse
 import base64
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -37,7 +39,39 @@ def pack_contours(path):
     path.write_text(prefix + json.dumps(case, separators=(",", ":"), allow_nan=False) + ";\n")
 
 
-def prepare_site(directory):
+def build_stream(directory):
+    """Create a seekable, bandwidth-limited HLS copy without changing the download."""
+    original = (directory / "media/EAST.mp4").resolve()
+    dest = directory / "media/stream"
+    dest.mkdir()
+    subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", str(original),
+            "-map", "0:v:0", "-an", "-c:v", "libx264", "-preset", "fast", "-threads", "6",
+            "-crf", "19", "-maxrate", "1650k", "-bufsize", "2500k", "-pix_fmt", "yuv420p",
+            "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
+            "-color_primaries", "bt709", "-colorspace", "bt709", "-color_trc", "bt709",
+            "-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod", "-hls_list_size", "0",
+            "-hls_segment_type", "fmp4", "-hls_flags", "independent_segments",
+            "-hls_segment_filename", "part%03d.m4s", "EAST.m3u8",
+        ],
+        cwd=dest,
+        check=True,
+    )
+    manifest = (dest / "EAST.m3u8").read_text().splitlines()
+    parts = [line for line in manifest if not line.startswith("#")]
+    if (
+        not parts
+        or manifest[-1] != "#EXT-X-ENDLIST"
+        or '#EXT-X-MAP:URI="init.mp4"' not in manifest
+        or parts != [f"part{i:03d}.m4s" for i in range(len(parts))]
+        or {p.name for p in dest.iterdir()} != {"init.mp4", "EAST.m3u8", *parts}
+        or any(p.is_symlink() or not p.is_file() or not p.stat().st_size for p in dest.iterdir())
+    ):
+        raise ValueError("Invalid or incomplete HLS release")
+
+
+def prepare_site(directory, hls):
     (directory / "README.md").write_text(public_readme(online=True))
     index = directory / "index.html"
     html = index.read_text()
@@ -49,6 +83,12 @@ def prepare_site(directory):
             if html.count(tag) != 1:
                 raise ValueError(f"Expected one script tag for {case}")
             html = html.replace(tag, "")
+    if hls:
+        build_stream(directory)
+        app = '<main id="app">'
+        if html.count(app) != 1:
+            raise ValueError("Missing the video stream mount point")
+        html = html.replace(app, '<main id="app" data-hls="media/stream/EAST.m3u8">')
     index.write_text(html)
 
 
@@ -69,7 +109,10 @@ def public_readme(online=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, help="Create a new, public-only directory for Caddy")
+    parser.add_argument("--hls", action="store_true", help="Add a segmented web video with FFmpeg")
     args = parser.parse_args()
+    if args.hls and (not args.site or not shutil.which("ffmpeg")):
+        parser.error("--hls requires both --site and FFmpeg")
     if args.site and (args.site.exists() or args.site.is_symlink()):
         parser.error("Choose a new directory so unpublished files cannot be left in the release")
     target = ROOT / "EAST-离线演示.zip"
@@ -116,8 +159,9 @@ def main():
         args.site.mkdir(parents=True, exist_ok=False)
         with ZipFile(target) as z:
             z.extractall(args.site, members=files)
-        prepare_site(args.site)
-        print(f"Website: {args.site}  {len(files)} files")
+        prepare_site(args.site, args.hls)
+        count = sum(p.is_file() for p in args.site.rglob("*"))
+        print(f"Website: {args.site}  {count} files")
 
 
 if __name__ == "__main__":

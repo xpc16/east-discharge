@@ -21,10 +21,15 @@ def run(engine="chrome", video=False, url=None):
         page = browser.new_page(viewport=dict(width=1440, height=900), device_scale_factor=2)
         page.on("pageerror", lambda x: issues.append(x.message))
         page.on("console", lambda x: issues.append(x.text[:450]) if x.type == "error" else None)
-        page.on(
-            "requestfailed",
-            lambda x: issues.append((x.url, x.failure)) if "ABORTED" not in str(x.failure) else None,
-        )
+
+        def failed(request):
+            # A seek or closing the player cancels the old byte ranges in both engines.
+            media = "/media/stream/" in request.url or request.url.endswith("/media/EAST.mp4")
+            if media and request.failure in {"cancelled", "net::ERR_ABORTED"}:
+                return
+            issues.append((request.url, request.failure))
+
+        page.on("requestfailed", failed)
         page.goto(url or (root / "index.html").as_uri(), wait_until="domcontentloaded", timeout=120_000)
         page.wait_for_function("window.Sim&&Sim.ready===true")
         assert page.evaluate("Sim.state.frame.xp.length") == 1
@@ -75,8 +80,21 @@ def run(engine="chrome", video=False, url=None):
         page.click("#zoom")
         if video:
             page.click("#film")
-            page.wait_for_function("document.querySelector('video').currentTime>0.02", timeout=16000)
-            print("MP4 duration", page.evaluate("document.querySelector('video').duration"))
+            movie = page.locator("video")
+            page.wait_for_function("document.querySelector('video').currentTime>0.25", timeout=25000)
+            assert movie.evaluate("v=>v.videoWidth===1920 && v.videoHeight===1080 && !v.error")
+            print("video", movie.evaluate("v=>[v.currentSrc, v.duration]"))
+            for target in [93, 10.25]:
+                movie.evaluate("(v,t)=>{v.currentTime=t}", target)
+                page.wait_for_function(
+                    """t => {
+                      const v = document.querySelector('video');
+                      return !v.seeking && !v.paused && !v.error && v.readyState >= 2 &&
+                          v.currentTime > t+0.35 && v.currentTime < t+3;
+                    }""",
+                    arg=target,
+                    timeout=25000,
+                )
             page.click("#close")
         page.evaluate("Sim.seek(3.)")
         print(
