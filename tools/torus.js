@@ -180,7 +180,7 @@ function plasmaShell(scene, n, m, core = false) {
     mat.uniforms.phase.value = phase;
   };
 }
-window.makeTorus = function (canvas, E) {
+window.makeTorus = function (canvas, E, windings) {
   let renderer;
   try {
     renderer = new T.WebGLRenderer({
@@ -199,8 +199,7 @@ window.makeTorus = function (canvas, E) {
   scene.add(machine);
   const steel = metal(0x5684a3, 32, 0xb6e3ff),
     iron = metal(0x263b53, 46, 0x6887a3);
-  const copper = metal(0xb2633d, 55, 0xffcea3),
-    gold = metal(0xc37b46, 40, 0xffc18c);
+  const copper = metal(0xb2633d, 55, 0xffcea3);
   const edge = new T.LineBasicMaterial({ color: 0xafc4da, transparent: true, opacity: 0.57 });
   const shadow = new T.LineBasicMaterial({ color: 0x0c1a2a, transparent: true, opacity: 0.85 });
   const p0 = PI * 0.875,
@@ -247,12 +246,13 @@ window.makeTorus = function (canvas, E) {
         );
       }
   }
-  for (let i = 0; i < E.coils.length; i++) {
-    const c = E.coils[i];
-    if (i >= 14) continue;
-    const start = i < 6 ? 0 : p0,
-      end = i < 6 ? TAU : p1;
-    toroid(machine, c.r, c.z, c.width, c.height, start, end, i < 6 ? copper : gold);
+  for (const c of windings) {
+    const start = c.group === "cs" ? 0 : p0,
+      end = c.group === "cs" ? TAU : p1;
+    const material = metal(c.color, 38, 0xa2aebc);
+    material.emissive.set(c.color);
+    material.emissiveIntensity = 0.1;
+    toroid(machine, c.r, c.z, c.width, c.height, start, end, material);
     const n = Math.max(2, Math.round(c.height * 18));
     for (let j = 0; j <= n; j++)
       line(

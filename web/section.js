@@ -205,27 +205,24 @@
     const { s, w, font, zoom } = view;
     if (zoom) return;
     const active = highlighted();
-    for (let i = 0; i < 14; i++) {
-      const coil = windings[i],
-        I = f.pf[i],
-        hot = Math.abs(I) / 12;
+    for (const [i, coil] of windings.entries()) {
+      const I = f.pf[i];
       const [x, y] = coords(coil.r, coil.z),
         a = coil.width * s,
         b = coil.height * s;
-      const col = I >= 0 ? C.mint : C.amber,
+      const col = coil.color,
         sel = i === active;
       const linked = active >= 0 && active === coil.partner;
       c.save();
       if (sel || linked) {
-        c.shadowBlur = 15;
+        const d = sel ? 3 : 2;
+        c.shadowBlur = sel ? 13 : 6;
         c.shadowColor = col;
+        box(c, x - a / 2 - d, y - b / 2 - d, a + 2 * d, b + 2 * d, 3, col);
+        c.shadowBlur = 0;
       }
-      box(c, x - a / 2 - 2, y - b / 2 - 2, a + 4, b + 4, 3, sel ? "#e2fafc" : linked ? col : "#334557");
-      c.shadowBlur = 0;
-      box(c, x - a / 2, y - b / 2, a, b, 2, I > 0 ? "#133535" : "#3a2c24");
-      c.globalAlpha = 0.32 + 0.58 * hot;
+      box(c, x - a / 2 - 1.5, y - b / 2 - 1.5, a + 3, b + 3, 2, "#081421");
       box(c, x - a / 2, y - b / 2, a, b, 1, col);
-      c.globalAlpha = 1;
       for (let j = 1; j < Math.min(15, Math.ceil(b / 4)); j++) {
         let sy = y - b / 2 + (j * b) / Math.min(15, Math.ceil(b / 4));
         line(
@@ -257,7 +254,7 @@
       c.strokeRect(x - a / 2, y - b / 2, a, b);
       const central = i < 6,
         big = i >= 6 && i < 10;
-      const ink = sel ? "#ffffff" : S.force ? coil.color : "#c1d1df";
+      const valueColor = sel ? col : "#dbe7f5";
       let tx = central ? x - a / 2 - 11 : x + a / 2 + 12,
         side = central ? "right" : "left";
       if (big) {
@@ -276,12 +273,12 @@
             [x + a / 2 + 3, y],
             [tx - 4, textY],
           ],
-          "#5f7689",
-          0.8,
+          col + (sel ? "ff" : "99"),
+          sel ? 1.5 : 0.8,
         );
         text(c, coil.tag, labelX, textY, font - 0.4, coil.color, "left", mono, 650);
-        text(c, coil.name, labelX + font * 1.7, textY, font, ink, "left", mono, 540);
-        text(c, signed(I, 2), valueX, textY, font, col, "left", mono, 520);
+        text(c, coil.name, labelX + font * 1.7, textY, font, col, "left", mono, sel ? 760 : 580);
+        text(c, signed(I, 2), valueX, textY, font, valueColor, "left", mono, 520);
         hit.push({
           i,
           x1: compact ? labelX - 3 : x - a / 2 - 5,
@@ -294,16 +291,16 @@
         const hitHeight = central ? 0.25 * s : Math.max(14, b / 2 + 2);
         if (central)
           text(c, coil.tag, tx - font * 2.2, y - diff, font - 0.4, coil.color, side, mono, 650);
-        text(c, coil.name, tx, y - diff, font, ink, side, mono, 530);
-        text(c, signed(I, 2), tx, y + diff, font + 0.2, col, side, mono, 550);
+        text(c, coil.name, tx, y - diff, font, col, side, mono, sel ? 760 : 580);
+        text(c, signed(I, 2), tx, y + diff, font + 0.2, valueColor, side, mono, 550);
         line(
           c,
           [
             [central ? tx + 3 : tx - 3, y],
             [central ? x - a / 2 - 2 : x + a / 2 + 2, y],
           ],
-          "#536b80",
-          0.8,
+          col + (sel ? "ff" : "99"),
+          sel ? 1.5 : 0.8,
         );
         hit.push({
           i,
@@ -471,7 +468,7 @@
     c.strokeStyle = "#071321";
     c.lineWidth = Math.min(3.2, width * 1.25);
     c.stroke();
-    c.fillStyle = selected ? "#ffffff" : color;
+    c.fillStyle = color;
     c.fill();
     c.restore();
   }
@@ -506,10 +503,11 @@
         for (let k = 0; k < row.n; k++, j++) {
           const { a, i, magnitude } = items[j];
           const y = base + j * pitch, coil = windings[i];
-          const sel = active === i, col = sel ? "#ffffff" : coil.color;
+          const sel = active === i, col = coil.color;
           line(c, [[edge, y], [edge - side * 6, y], a], col + (sel ? "ee" : "88"), sel ? 1.65 : 0.9);
-          box(c, left, y - bh / 2, bw, bh, 4, sel ? "#2f465b" : "#091522ed");
-          text(c, coil.name, left + fs * 0.38, y, fs, col, "left", mono, 600);
+          if (sel) box(c, left - 1, y - bh / 2 - 1, bw + 2, bh + 2, 5, col);
+          box(c, left, y - bh / 2, bw, bh, 4, sel ? "#152637" : "#091522ed");
+          text(c, coil.name, left + fs * 0.38, y, fs, col, "left", mono, sel ? 760 : 600);
           if (full) text(c, fmt(magnitude, 1), left + bw - fs * 0.38, y, fs, "#eef6ff", "right", mono);
           hit.push({ i, x1: left, x2: left + bw, y1: y - pitch / 2, y2: y + pitch / 2 });
         }
@@ -526,7 +524,7 @@
       if (!view.zoom) {
         line(c, [coords(coil.r, coil.z), a], coil.color + (i === active ? "f5" : "70"), i === active ? 1.5 : 0.95);
       }
-      if (i === active) line(c, [a, coords(...f.axis)], "#f7fcffb0", 1.1);
+      if (i === active) line(c, [a, coords(...f.axis)], coil.color + "d0", 1.1);
     }
     c.setLineDash([]);
     if (view.zoom) vectorLabels(c, vectors, active);
@@ -534,9 +532,10 @@
     vectors.sort((a, b) => (a.i === active) - (b.i === active) || b.magnitude - a.magnitude);
     for (const { i, a, b } of vectors) {
       const col = windings[i].color, sel = i === active;
-      dot(c, ...a, sel ? 3.5 : 2.55, "#071321");
+      if (sel) dot(c, ...a, 4.75, col);
+      dot(c, ...a, sel ? 3.65 : 2.55, "#071321");
       arrow(c, a, b, col, sel);
-      dot(c, ...a, sel ? 2.25 : 1.45, sel ? "#ffffff" : col);
+      dot(c, ...a, sel ? 2.25 : 1.45, col);
       hit.push({ i, a, b });
     }
     c.restore();
@@ -742,7 +741,7 @@
       canvas.style.cursor = "pointer";
       const a = windings[k];
       tip.innerHTML =
-        "<b>" +
+        '<b style="color:' + a.color + '">' +
         a.name + " · " + a.tag +
         "　" +
         signed(f.pf[k], 3) +

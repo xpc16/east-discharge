@@ -173,7 +173,12 @@
         "#22364a",
         1,
       );
-      words(lab, x, top + 25, 20, C.gray, 450);
+      let dx = x;
+      for (const part of lab.split(/(PF\d+)/)) {
+        const winding = Sim.coils.find((coil) => coil.name === part);
+        words(part, dx, top + 25, 20, winding?.color ?? C.gray, 450);
+        dx += c.measureText(part).width;
+      }
       words(val, x + w, top + 25, 21, C.white, 530, "right", mono);
     });
   }
@@ -186,8 +191,8 @@
       S.coil = coil;
       story.body =
         coil === 8
-          ? "上偏滤器场线圈 PF9 与 PF7 串联，电流相同，匝数和位置不同。白色箭头突出 PF9 的贡献，向外、向上。"
-          : "外侧线圈 PF11 的电流与等离子体电流反向。白色箭头突出 PF11 的贡献，向内、向下。";
+          ? "上偏滤器场线圈 PF9 与 PF7 串联，电流相同，匝数和位置不同。与 PF9 同色的粗箭头指向外上方。"
+          : "外侧线圈 PF11 的电流与等离子体电流反向。与 PF11 同色的粗箭头指向内下方。";
     } else if (force && a.i === 6) {
       story.body =
         "箭头从磁轴与各线圈中心连线穿出磁面的位置起画。方向和长度来自各线圈对整个等离子体的力，箭头旁标出幅值。";
@@ -250,7 +255,7 @@
     drawSection(f, 522, 194, 812, 719, z);
     S.tab = "waves";
     if (coil !== null) {
-      words("PF" + (coil + 1) + "　|F| " + fmt(Math.hypot(...f.bycoil[coil]), 1) + " kN", 555, 944, 21, C.white);
+      words(Sim.coils[coil].name + "　|F| " + fmt(Math.hypot(...f.bycoil[coil]), 1) + " kN", 555, 944, 21, Sim.coils[coil].color);
       words("R 向右，Z 向上", 1301, 944, 20, C.gray, 460, "right");
     } else if (force && f.gs) {
       words("CS  中央螺管", 555, 944, 20, Sim.coilGroups.cs.color);
@@ -300,7 +305,7 @@
       [...node.children].map((el) => el.textContent.trim()),
     );
     if (coil !== null) {
-      list[0] = ["PF" + (coil + 1) + " 电流", signed(f.pf[coil], 2) + " kA"];
+      list[0] = [Sim.coils[coil].name + " 电流", signed(f.pf[coil], 2) + " kA"];
       list[1] = ["径向广义力", signed(f.bycoil[coil][0]) + " kN"];
       list[2] = ["垂直力", signed(f.bycoil[coil][1]) + " kN"];
     }

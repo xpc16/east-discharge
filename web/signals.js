@@ -33,7 +33,9 @@
     const { w, h, c } = view;
     let arr = stream(),
       dur = S.max;
-    const cols = isCoil ? [["pf", "PF" + (S.coil + 1) + " 电流", "", "kA", 12, 2, C.mint]] : measures;
+    const cols = isCoil
+      ? [["pf", items[S.coil].name + " 电流", "", "kA", 12, 2, items[S.coil].color]]
+      : measures;
     const startZoom = f.dis && f.t < 7.522;
     const from = startZoom ? 7.499 : 0,
       to = startZoom ? 7.512 : dur;
@@ -61,7 +63,7 @@
       const Y = (v) => y1 - (y1 - y0) * clamp((v - min) / (limit - min));
       const my = top + labelY;
       if (y1 <= y0 + 1 && isCoil) continue;
-      text(c, lab, 1, my, fs, "#c9d7e5", "left", sans, 500);
+      text(c, lab, 1, my, fs, isCoil ? col : "#c9d7e5", "left", sans, 500);
       const area = c.measureText(lab).width;
       text(c, sym, area + 7, my, fs - 0.15, C.gray, "left", sans, 460);
       const fsUnit = fs - 0.85;
@@ -220,7 +222,7 @@
         (it, i) =>
           '<button data-coil="' +
           i +
-          '" class="' + it.group + '" title="' + it.name + " · " + it.role + '"><span>' +
+          '" class="' + it.group + '" style="--coil:' + it.color + '" title="' + it.name + " · " + it.role + '"><span>' +
           it.name + '<small>' + it.tag + "</small>" +
           "</span><span></span><span></span><span></span></button>",
       )
@@ -250,14 +252,13 @@
       b.classList.toggle("pointed", S.hover === i);
       b.setAttribute("aria-pressed", S.coil === i);
       cells[1].textContent = signed(v, 2);
-      cells[1].style.color = v >= 0 ? C.mint : C.amber;
       for (let j = 0; j < 2; j++) cells[2 + j].textContent = f.gs ? signed(f.bycoil[i][j], 1) : "—";
     }
     canvasChart($("#coilHistory"), f, true);
     const k = S.coil, a = items[k];
     $("#coilCopy").innerHTML =
-      "<b>" +
-      a.name + " " + a.tag +
+      '<b style="color:' + a.color + '">' +
+      a.name + " " + a.tag + "</b><b>" +
       "　" +
       a.turns +
       " 匝</b>　" +

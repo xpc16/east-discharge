@@ -41,6 +41,43 @@ def check_track(page):
     page.evaluate("()=>{Sim.configure('lsn','normal');Sim.seek(5.109)}")
 
 
+def check_force_colors(page):
+    """Check the actual drawing styles and match each arrow angle to its coil."""
+    assert page.locator("#force").get_attribute("aria-pressed") == "true"
+    assert page.locator("#legend.vectors").count() == 1
+    page.evaluate("""() => {
+      const ctx=document.getElementById('rz').getContext('2d');
+      const original={rotate:ctx.rotate,fill:ctx.fill,strokeRect:ctx.strokeRect,fillText:ctx.fillText};
+      const names={}, arrows=new Map(), packs=[], style=document.createElement('span').style;
+      let angle=null;
+      ctx.rotate=function(a){angle=a; return original.rotate.call(this,a)};
+      ctx.fill=function(...args){
+        if (angle!==null) { arrows.set(this.fillStyle,angle); angle=null; }
+        return original.fill.apply(this,args);
+      };
+      ctx.strokeRect=function(...args){
+        packs.push([this.fillStyle,this.strokeStyle]);
+        return original.strokeRect.apply(this,args);
+      };
+      ctx.fillText=function(str,...args){
+        if (/^PF[0-9]+$/.test(str)) names[str]=this.fillStyle;
+        return original.fillText.call(this,str,...args);
+      };
+      try { Sim.drawSection(Sim.state.frame); } finally { Object.assign(ctx,original); }
+      for (const [i,{name,color}] of Sim.coils.entries()) {
+        const [fr,fz]=Sim.state.frame.bycoil[i];
+        if (names[name]!==color || !arrows.has(color) ||
+            Math.abs(arrows.get(color)-Math.atan2(-fz,fr))>1e-6)
+          throw Error(name+' label or arrow mismatch');
+        if (!Sim.state.zoom && (packs[i][0]!==color || packs[i][1]!==color))
+          throw Error(name+' body mismatch');
+        const label=document.querySelector('[data-coil="'+i+'"] span');
+        style.color=color;
+        if (getComputedStyle(label).color!==style.color) throw Error(name+' table mismatch');
+      }
+    }""")
+
+
 def check_force_labels(page):
     """Find the labels actually drawn on the canvas, then exercise their hit areas."""
     labels = page.evaluate("""() => {
@@ -54,13 +91,14 @@ def check_force_labels(page):
       return labels;
     }""")
     assert set(labels) == {f"PF{i}" for i in range(1, 15)}
-    for n in [1, 7, 9, 8, 10, 11, 14]:
+    for n in range(1, 15):
         name = f"PF{n}"
         page.mouse.move(*labels[name])
         assert page.locator("#mapTip").inner_text().startswith(name + " ·")
         page.mouse.click(*labels[name])
         assert page.evaluate("Sim.state.coil") == n - 1
         assert page.locator("#coilCopy").inner_text().startswith(name + " ")
+        check_force_colors(page)
     page.click("[data-tab=waves]")
 
 
@@ -89,6 +127,7 @@ def run(engine="chrome", video=False, url=None):
         page.wait_for_function("window.Sim&&Sim.ready===true")
         assert page.evaluate("Sim.state.frame.xp.length") == 1
         print(engine, "first_view_ms", page.evaluate("Math.round(performance.now())"))
+        check_force_colors(page)
         page.wait_for_function("Object.keys(Sim.data).length === 4", timeout=90_000)
         print(engine, "all_cases_ms", page.evaluate("Math.round(performance.now())"))
         check_track(page)
@@ -106,6 +145,7 @@ def run(engine="chrome", video=False, url=None):
         page.click("#flatCompare")
         page.click("[data-case=dn]")
         assert page.evaluate('Sim.state.config=="dn" && Sim.state.t===5.109')
+        check_force_colors(page)
         page.click("[data-config=lsn]")
         page.click("#restart")
         page.click("#play")
@@ -120,7 +160,10 @@ def run(engine="chrome", video=False, url=None):
         assert "平顶维持" in description and "径向力平衡" in description
         page.click("#force")
         assert description == page.locator(".narrative").inner_text()
-        assert page.locator("#legend.vectors").count() == 1
+        assert page.locator("#force").get_attribute("aria-pressed") == "false"
+        assert page.locator("#legend.vectors").count() == 0
+        page.click("#force")
+        check_force_colors(page)
         assert page.locator("#coilRows .cs").count() == 6
         assert page.locator("#coilRows .df").count() == 4
         assert page.locator("#coilRows .outer").count() == 4
@@ -144,6 +187,7 @@ def run(engine="chrome", video=False, url=None):
         assert page.evaluate("Sim.state.reference && Sim.state.t==5.109")
         page.click("#hint")
         page.click("#zoom")
+        check_force_colors(page)
         if video:
             page.click("#film")
             movie = page.locator("video")

@@ -6,8 +6,11 @@ for (const file of ["machine", "lsn", "usn", "dn", "lim", "player"]) {
 }
 const sim = window.Sim;
 const { coils, state, E } = sim;
+assert.equal(state.force, true);
 assert.equal(coils.length, 14);
+assert.equal(new Set(coils.map(c => c.color)).size, coils.length);
 for (const [i, coil] of coils.entries()) {
+  assert.match(coil.color, /^#[0-9a-f]{6}$/);
   assert.equal(coil.name, "PF" + (i + 1));
   assert.equal(coil.group, i < 6 ? "cs" : i < 10 ? "df" : "outer");
   assert.equal(Math.sign(coil.z), i % 2 ? -1 : 1);

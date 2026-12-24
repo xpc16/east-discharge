@@ -31,14 +31,21 @@
     df: { tag: "DF", name: "偏滤器场", color: "#56e7fb" },
     outer: { tag: "外侧", name: "外侧极向场", color: "#ffc06a" },
   };
+  // A winding keeps its own shade at every time, including current reversal.
+  // Adjacent coils and the two members of each DF circuit use different shades.
+  const windingColors = {
+    PF1: "#dc9eff", PF2: "#a2b3ff", PF3: "#af8aff",
+    PF4: "#ff91d2", PF5: "#ffb9ef", PF6: "#cebcff",
+    PF7: "#4aefbc", PF8: "#93f3ff", PF9: "#58baff", PF10: "#33dad9",
+    PF11: "#ffbd50", PF12: "#ff7f73", PF13: "#ffae8d", PF14: "#ffe27a",
+  };
   const coils = E.coils.slice(0, 14).map((coil, i) => {
     const group = i < 6 ? "cs" : i < 10 ? "df" : "outer";
     const partner = [8, 9, 6, 7][i - 6] ?? -1;
     const role = group === "cs" ? "中央螺管 · 感应与成形"
       : group === "df" ? (coil.z > 0 ? "上" : "下") + "偏滤器场 · 与 " + E.coils[partner].name + " 串联"
       : i < 12 ? "外侧极向场 · 三角度与边界" : "外侧极向场 · 位置与边界";
-    const { tag, color } = coilGroups[group];
-    return { ...coil, group, tag, color, partner, role };
+    return { ...coil, group, tag: coilGroups[group].tag, color: windingColors[coil.name], partner, role };
   });
   // Diagram scale in R-Z drawing metres per kN, independent of time and case.
   const forceScale = 0.0016;
@@ -86,7 +93,7 @@
     poster: true,
     speed: "1",
     loop: false,
-    force: false,
+    force: true,
     zoom: false,
     coil: 8,
     hover: -1,
@@ -313,6 +320,7 @@
     const num = (v, n, unit) => fmt(v, n) + (unit ? " <small>" + unit + "</small>" : "");
     const row = (l, v) => '<div class="row"><span>' + l + "</span><b>" + v + "</b></div>";
     const kv = (l, v, n, unit) => row(l, num(v, n, unit));
+    const label = (i) => '<span style="color:' + coils[i].color + '">' + coils[i].name + "</span>";
     const heat =
       kv("低杂波  LH", f.lh, 2, "MW") + kv("电子回旋  EC", f.ec, 2, "MW") + kv("中性束  NBI", f.nbi, 2, "MW");
     const dir = id === "lsn" ? "下方" : id === "usn" ? "上方" : "上下两端";
@@ -339,7 +347,7 @@
       detail =
         kv("小半径  a", f.a, 3, "m") +
         kv("等离子体体积", f.vol, 2, "m³") +
-        kv("CS · PF1 电流", f.pf[0], 2, "kA");
+        kv("CS · " + label(0) + " 电流", f.pf[0], 2, "kA");
     } else if (a.i === 3) {
       body = lim
         ? "偏滤器场线圈 DF 参与调形。内侧磁面仍与限制器相切，未形成分离面 X 点。"
@@ -348,8 +356,8 @@
           "的极向场逐渐抵消，准备形成" +
           (id === "dn" ? "两个 X 点。" : "一个 X 点。");
       detail =
-        kv("上 DF · PF7 / PF9", f.pf[6], 2, "kA") +
-        kv("下 DF · PF8 / PF10", f.pf[7], 2, "kA") +
+        kv("上 DF · " + label(6) + " / " + label(8), f.pf[6], 2, "kA") +
+        kv("下 DF · " + label(7) + " / " + label(9), f.pf[7], 2, "kA") +
         kv("拉长比  κ", f.k, 2, "");
     } else if (a.i === 4) {
       body = lim

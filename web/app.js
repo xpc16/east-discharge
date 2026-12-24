@@ -75,7 +75,10 @@
       ),
     );
   });
-  const torus = window.makeTorus?.($("#torus"), E);
+  for (const [key, group] of Object.entries(Sim.coilGroups)) {
+    document.documentElement.style.setProperty("--" + key, group.color);
+  }
+  const torus = window.makeTorus?.($("#torus"), E, Sim.coils);
   if (!torus) {
     $("#drag").textContent = window.makeTorus ? "此浏览器未启用 WebGL" : "三维资源未载入";
     $("#torus").hidden = true;
@@ -100,12 +103,11 @@
         true,
       );
     }
-    for (let i = 0; i < 14; i++) {
-      const { r, z, width } = E.coils[i];
+    for (const { r, z, width, color } of Sim.coils) {
       Sim.line(
         ctx,
         Array.from({ length: 100 }, (_, j) => project(r, z, 0.88 * Math.PI + (j / 99) * Math.PI * 1.24)),
-        "#b37d59",
+        color,
         Math.max(1, width * q * 0.63),
       );
     }
@@ -467,7 +469,8 @@
  <tr><td class="outer">外侧 PF</td><td>PF11–PF14</td><td>位置、三角度与外边界</td></tr></table>
  <p>串联的两段电流相同，位置与匝数不同，各自的力单独计算。本模型将快速垂直控制线圈 IC1、IC2 电流设为零，TF 线圈电流按标称比例估算为 ${fmt(E.tf, 2)} kA。</p>
  <h3>怎样读力矢量</h3>
- <p>点击“受力”同时显示 14 个线圈对等离子体的作用。磁轴到线圈中心的连线与最外闭合磁面相交，交点作为绘图起点。每个箭头表示对整个等离子体电流柱积分得到的径向广义力和垂直力，不能用来读取边界局部应力或线圈本体载荷。</p>
+ <p>“受力”默认开启。每个线圈、编号和对应的力箭头使用同一颜色。电流方向看数值前的正负号。点击“受力”可隐藏或重新显示箭头。</p>
+ <p>磁轴到线圈中心的连线与最外闭合磁面相交，交点作为绘图起点。每个箭头表示对整个等离子体电流柱积分得到的径向广义力和垂直力，不能用来读取边界局部应力或线圈本体载荷。</p>
  <p>R 正向向右，Z 正向向上。箭长与合成幅值成正比。全景使用固定比例，放大视图在弱力阶段对全部箭头同步放大，图例显示当前标尺。点击箭头或线圈可查看分量。平顶阶段列出外部 PF 和内部合计的径向力。击穿和破裂等非平衡阶段不画受力箭头。</p>
  <p>零场仅指击穿区的极向场接近零。正常分支在 0.080 至 11.920 s 采用一系列准静态平衡。破裂从 7.500 s 开始，热猝灭取 0.7 ms，电流猝灭取 9 ms。未计算三维 MHD、涡流、热负荷与逃逸电子。请勿用此模型设计真实装置的放电控制。</p>
  <h3>导出与参考</h3>
@@ -477,7 +480,6 @@
     $("#compare").onclick = () => {
       modal.close();
       S.zoom = true;
-      S.force = false;
       configure("lsn", "normal");
       S.reference = true;
       seek(5.109);
@@ -553,7 +555,6 @@
         const t = +slider.value;
         modal.close();
         configure(card.dataset.case, "normal");
-        S.force = false;
         seek(t);
       };
     const obs = new ResizeObserver(compare);

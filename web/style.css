@@ -10,9 +10,6 @@
   --aqua: #63eed7;
   --blue: #76baff;
   --amber: #ffb361;
-  --cs: #d2acff;
-  --df: #56e7fb;
-  --outer: #ffc06a;
   --hot: #ff838b;
   --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft Yahei", system-ui, sans-serif;
@@ -470,9 +467,9 @@ h1 {
   border: 2px solid white;
   box-shadow: 0 0 3px #fff4;
 }
-.legend .cs, #coilRows .cs small, #modalBody .cs { color: var(--cs); }
-.legend .df, #coilRows .df small, #modalBody .df { color: var(--df); }
-.legend .outer, #coilRows .outer small, #modalBody .outer { color: var(--outer); }
+.legend .cs, #modalBody .cs { color: var(--cs); }
+.legend .df, #modalBody .df { color: var(--df); }
+.legend .outer, #modalBody .outer { color: var(--outer); }
 .legend .ruler {
   position: relative;
   height: 2px;
@@ -621,6 +618,10 @@ h1 {
 #coilRows span:first-child {
   text-align: left;
 }
+#coilRows button span:first-child {
+  color: var(--coil);
+  font-weight: 600;
+}
 #coilRows small {
   margin-left: 0.55em;
   font: 550 0.85em var(--mono);
@@ -631,7 +632,8 @@ h1 {
   background: #1c3444;
 }
 #coilRows button.selected {
-  color: var(--aqua);
+  box-shadow: inset 2px 0 var(--coil);
+  color: var(--coil);
 }
 .coilCopy,
 .profileCopy {
