@@ -23,7 +23,7 @@
     dim: "#788ca1",
   };
   const labels = { lsn: "下单零", usn: "上单零", dn: "双零", lim: "限制器" };
-  const data = { lsn: window.LSN, usn: window.USN, dn: window.DN, lim: window.LIM };
+  const data = {};
   const state = {
     config: "lsn",
     end: "normal",
@@ -116,10 +116,38 @@
     [7.5007, 7.5097, 5.5, "流猝灭", "破裂 · 电流猝灭"],
     [7.5097, 7.6, 3, "余辉", "破裂后余辉"],
   ];
-  const sources = {};
-  for (const [id, d] of Object.entries(data)) {
-    sources[id] = { normal: d.frames, disrupt: d.frames.filter((f) => f.t <= E.quench).concat(d.disruption) };
+  // The online build stores a reversible difference of each 16-bit coordinate
+  // along the time and point axes. Keep the same Float32 values as decode().
+  function unpackContours(d) {
+    const bytes = atob(d.pathDeltas);
+    const width = E.samples * E.levels.length * 2;
+    const size = bytes.length / 2;
+    if (size !== d.frames.filter((f) => f.gs).length * width) throw Error("磁面数据长度异常");
+    const previous = new Uint16Array(width);
+    let p = 0;
+    for (const f of d.frames) {
+      if (!f.gs) continue;
+      const change = [0, 0];
+      f.paths = new Float32Array(width);
+      for (let j = 0; j < width; j++, p++) {
+        const z = bytes.charCodeAt(p) | (bytes.charCodeAt(p + size) << 8);
+        change[j & 1] += (z >>> 1) ^ -(z & 1);
+        previous[j] += change[j & 1];
+        f.paths[j] = previous[j] * 0.00005 - (j & 1 ? 1.4 : 0);
+      }
+    }
+    delete d.pathDeltas;
   }
+  const sources = {};
+  function register(id) {
+    const d = window[id.toUpperCase()];
+    if (!d) return false;
+    if (d.pathDeltas) unpackContours(d);
+    sources[id] = { normal: d.frames, disrupt: d.frames.filter((f) => f.t <= E.quench).concat(d.disruption) };
+    data[id] = d;
+    return true;
+  }
+  for (const id of Object.keys(labels)) register(id);
   function stream() {
     return sources[state.config][state.end];
   }
@@ -346,6 +374,7 @@
     colors,
     labels,
     data,
+    register,
     state,
     setup,
     text,

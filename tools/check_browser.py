@@ -25,10 +25,12 @@ def run(engine="chrome", video=False, url=None):
             "requestfailed",
             lambda x: issues.append((x.url, x.failure)) if "ABORTED" not in str(x.failure) else None,
         )
-        page.goto(url or (root / "index.html").as_uri(), timeout=120_000)
+        page.goto(url or (root / "index.html").as_uri(), wait_until="domcontentloaded", timeout=120_000)
         page.wait_for_function("window.Sim&&Sim.ready===true")
         assert page.evaluate("Sim.state.frame.xp.length") == 1
-        print(engine, "load_ms", page.evaluate("Math.round(performance.now())"))
+        print(engine, "first_view_ms", page.evaluate("Math.round(performance.now())"))
+        page.wait_for_function("Object.keys(Sim.data).length === 4", timeout=90_000)
+        print(engine, "all_cases_ms", page.evaluate("Math.round(performance.now())"))
         page.click("[data-config=usn]")
         assert page.evaluate("Sim.state.frame.xp[0][1]>0")
         page.click("[data-config=dn]")

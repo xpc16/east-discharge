@@ -1,5 +1,9 @@
 (() => {
   "use strict";
+  if (!window.Sim?.data?.lsn || !Sim.drawSection || !Sim.drawSignals) {
+    document.querySelector("#startup span").textContent = "演示载入失败，请检查网络连接。";
+    return;
+  }
   const {
     $,
     $$,
@@ -71,9 +75,9 @@
       ),
     );
   });
-  const torus = window.makeTorus($("#torus"), E);
+  const torus = window.makeTorus?.($("#torus"), E);
   if (!torus) {
-    $("#drag").textContent = "此浏览器未启用 WebGL";
+    $("#drag").textContent = window.makeTorus ? "此浏览器未启用 WebGL" : "三维资源未载入";
     $("#torus").hidden = true;
     const fallback = document.createElement("canvas");
     fallback.id = "fallback";
@@ -298,7 +302,40 @@
     repaint();
   }
   Object.assign(Sim, { seek, play, pause, repaint, tab, configure, torus });
-  $$("[data-config]").forEach((el) => (el.onclick = () => configure(el.dataset.config, S.end)));
+  // The offline package has all four cases. Online, render the first case
+  // immediately and make the other switches available as their data arrives.
+  function loadCase(el) {
+    const id = el.dataset.config;
+    const compare = $("#compareShapes");
+    el.disabled = compare.disabled = true;
+    el.setAttribute("aria-busy", "true");
+    el.title = "正在加载" + labels[id];
+    const script = document.createElement("script");
+    script.src = "web/" + id + ".js";
+    script.fetchPriority = "low";
+    function finish(success) {
+      script.remove();
+      el.removeAttribute("aria-busy");
+      el.disabled = false;
+      el.classList.toggle("retry", !success);
+      el.title = success ? "" : labels[id] + "加载失败，点击重试";
+      el.setAttribute("aria-label", success ? labels[id] : el.title);
+      compare.disabled = Object.keys(labels).some((k) => !Sim.data[k]);
+    }
+    script.onload = () => {
+      try {
+        finish(Sim.register(id));
+      } catch {
+        finish(false);
+      }
+    };
+    script.onerror = () => finish(false);
+    document.head.append(script);
+  }
+  for (const el of $$("[data-config]")) {
+    el.onclick = () => Sim.data[el.dataset.config] ? configure(el.dataset.config, S.end) : loadCase(el);
+    if (!Sim.data[el.dataset.config]) loadCase(el);
+  }
   $$("[data-ending]").forEach(
     (el) =>
       (el.onclick = () => {
@@ -522,5 +559,7 @@
   makeTimeline();
   updateControls();
   repaint();
+  $("#startup").remove();
   Sim.ready = true;
+  performance.mark("east-ready");
 })();

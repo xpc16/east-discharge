@@ -171,6 +171,19 @@ header {
   width: 18px;
   height: 21px;
 }
+.configs button[aria-busy] {
+  opacity: 0.65;
+  cursor: progress;
+  background: linear-gradient(90deg, transparent, #63eed729, transparent) 0 100% / 200% 2px no-repeat;
+  animation: loading 1.2s linear infinite;
+}
+.configs button.retry {
+  color: var(--amber);
+  text-decoration: underline dotted;
+}
+@keyframes loading {
+  to { background-position: 200% 100%; }
+}
 .switch [data-ending="normal"][aria-pressed="true"] {
   background: #263446;
   color: #fff;
@@ -277,6 +290,18 @@ h2 {
 }
 #rz {
   touch-action: pan-y;
+}
+#startup {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--dim);
+}
+#startup small {
+  font-size: 13px;
 }
 .machineFoot {
   padding: 8px var(--pad) 15px;
@@ -1196,6 +1221,7 @@ dialog video {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }
 @media (max-width: 1000px) {

@@ -1,12 +1,55 @@
 """Build the offline demo and optionally stage a clean directory for the static site."""
 
 import argparse
+import base64
 import json
 import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+CASES = ("lsn", "usn", "dn", "lim")
+
+
+def pack_contours(path):
+    """Decorrelate uint16 coordinates in time and around the contour, losslessly."""
+    import numpy as np
+
+    name = path.stem.upper()
+    prefix = f"window.{name}="
+    source = path.read_text().strip()
+    if not source.startswith(prefix) or not source.endswith(";"):
+        raise ValueError(f"Unexpected case data in {path}")
+    case = json.loads(source[len(prefix) : -1])
+    points = [
+        np.frombuffer(base64.b64decode(frame.pop("paths"), validate=True), dtype="<u2")
+        for frame in case["frames"]
+        if frame["gs"]
+    ]
+    coords = np.stack(points).reshape(len(points), -1, 2).astype(np.int32)
+    change = np.diff(coords, axis=0, prepend=0)
+    # Differences are modulo 65536. Zigzag makes small negative values compact too.
+    delta = np.diff(change, axis=1, prepend=0).astype(np.int16)
+    zigzag = ((delta << 1) ^ (delta >> 15)).astype("<u2")
+    # Separating the largely zero high bytes improves both gzip and zstd.
+    planes = zigzag.view(np.uint8).reshape(-1, 2).T.tobytes()
+    case["pathDeltas"] = base64.b64encode(planes).decode("ascii")
+    path.write_text(prefix + json.dumps(case, separators=(",", ":"), allow_nan=False) + ";\n")
+
+
+def prepare_site(directory):
+    (directory / "README.md").write_text(public_readme(online=True))
+    index = directory / "index.html"
+    html = index.read_text()
+    for case in CASES:
+        pack_contours(directory / "web" / f"{case}.js")
+        if case != "lsn":
+            # The online player fetches these in the background after the first view.
+            tag = f'    <script src="web/{case}.js"></script>\n'
+            if html.count(tag) != 1:
+                raise ValueError(f"Expected one script tag for {case}")
+            html = html.replace(tag, "")
+    index.write_text(html)
 
 
 def public_readme(online=False):
@@ -45,10 +88,10 @@ def main():
         "data/wall.xml",
     ]
     files += [
-        "web/" + s + ".js" for s in "machine lsn usn dn lim torus player section signals app".split()
+        "web/" + s + ".js" for s in ("machine", *CASES, "torus", "player", "section", "signals", "app")
     ]
     files += [
-        "data/" + c + b + ".csv" for c in ["lsn", "usn", "dn", "lim"] for b in ["", "-disruption"]
+        "data/" + c + b + ".csv" for c in CASES for b in ["", "-disruption"]
     ]
     with ZipFile(target.with_suffix(".part"), "w", compression=ZIP_DEFLATED, compresslevel=7) as out:
         for name in files:
@@ -73,7 +116,7 @@ def main():
         args.site.mkdir(parents=True, exist_ok=False)
         with ZipFile(target) as z:
             z.extractall(args.site, members=files)
-        (args.site / "README.md").write_text(public_readme(online=True))
+        prepare_site(args.site)
         print(f"Website: {args.site}  {len(files)} files")
 
 

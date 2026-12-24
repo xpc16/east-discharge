@@ -158,8 +158,11 @@ npm test
 ```bash
 release=".work/publish/$(date -u +%Y%m%dT%H%M%SZ)"
 .venv/bin/python tools/package_web.py --site "$release"
+node tests/check_site.mjs "$release"
 .venv/bin/python tools/check_package.py
 ```
+
+在线版对磁面坐标做可逆差分编码，先显示下单零位形，随后加载其他三组数据。上面的 Node 测试逐帧比对在线版和离线版的解码结果。
 
 只将 `$release/` 内的文件发布到网站。按本机的《Caddy 路径部署指南》上传到新的版本目录，校验成功后切换 `current` 软链接。已有 `/east/` 路由时无需重载 Caddy。保留旧版本，以便在验收失败时切回。
 
