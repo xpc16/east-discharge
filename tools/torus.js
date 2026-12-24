@@ -50,9 +50,10 @@ function toroid(scene, r, z, w, h, p, q, mat) {
   // Separate face normals preserve sharp edges of winding packs.
   shell.geometry = shell.geometry.toNonIndexed();
   shell.geometry.computeVertexNormals();
+  if (q - p >= TAU) return shell;
   for (let a of [p, q]) {
     const cap = new T.BufferGeometry().setFromPoints(arrVec(rect.map((v) => vec(...v, a))));
-    cap.setIndex([0, 1, 2, 0, 2, 3]);
+    cap.setIndex(a === p ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]);
     cap.computeVertexNormals();
     bundle(scene, cap, mat);
   }
@@ -246,10 +247,16 @@ window.makeTorus = function (canvas, E, windings) {
         );
       }
   }
+  const windingMaterials = [];
   for (const c of windings) {
     const start = c.group === "cs" ? 0 : p0,
       end = c.group === "cs" ? TAU : p1;
     const material = metal(c.color, 38, 0xa2aebc);
+    // One visible face per winding surface, avoiding a second blend from its back.
+    material.side = T.FrontSide;
+    material.transparent = true;
+    material.depthWrite = false;
+    windingMaterials.push(material);
     material.emissive.set(c.color);
     material.emissiveIntensity = 0.1;
     toroid(machine, c.r, c.z, c.width, c.height, start, end, material);
@@ -304,7 +311,8 @@ window.makeTorus = function (canvas, E, windings) {
   function draw(input = last) {
     if (!input) return;
     last = input;
-    const { paths: c, heat, q, phase } = input;
+    const { paths: c, heat, q, phase, pfOpacity } = input;
+    for (let i = 0; i < windingMaterials.length; i++) windingMaterials[i].opacity = pfOpacity[i];
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;

@@ -31,21 +31,14 @@
     df: { tag: "DF", name: "偏滤器场", color: "#56e7fb" },
     outer: { tag: "外侧", name: "外侧极向场", color: "#ffc06a" },
   };
-  // A winding keeps its own shade at every time, including current reversal.
-  // Adjacent coils and the two members of each DF circuit use different shades.
-  const windingColors = {
-    PF1: "#dc9eff", PF2: "#a2b3ff", PF3: "#af8aff",
-    PF4: "#ff91d2", PF5: "#ffb9ef", PF6: "#cebcff",
-    PF7: "#4aefbc", PF8: "#93f3ff", PF9: "#58baff", PF10: "#33dad9",
-    PF11: "#ffbd50", PF12: "#ff7f73", PF13: "#ffae8d", PF14: "#ffe27a",
-  };
   const coils = E.coils.slice(0, 14).map((coil, i) => {
     const group = i < 6 ? "cs" : i < 10 ? "df" : "outer";
     const partner = [8, 9, 6, 7][i - 6] ?? -1;
     const role = group === "cs" ? "中央螺管 · 感应与成形"
       : group === "df" ? (coil.z > 0 ? "上" : "下") + "偏滤器场 · 与 " + E.coils[partner].name + " 串联"
       : i < 12 ? "外侧极向场 · 三角度与边界" : "外侧极向场 · 位置与边界";
-    return { ...coil, group, tag: coilGroups[group].tag, color: windingColors[coil.name], partner, role };
+    const { tag, color } = coilGroups[group];
+    return { ...coil, group, tag, color, partner, role };
   });
   // Diagram scale in R-Z drawing metres per kN, independent of time and case.
   const forceScale = 0.0016;
@@ -200,17 +193,29 @@
     delete d.pathDeltas;
   }
   const sources = {};
+  // A fixed scale for each winding throughout the selected discharge.
+  // Piecewise-linear lead currents attain their absolute peaks at samples.
+  function makeSource(frames) {
+    const pfPeaks = new Array(coils.length).fill(0);
+    for (const { pf } of frames) {
+      for (let i = 0; i < pfPeaks.length; i++) pfPeaks[i] = Math.max(pfPeaks[i], Math.abs(pf[i]));
+    }
+    return { frames, pfPeaks };
+  }
   function register(id) {
     const d = window[id.toUpperCase()];
     if (!d) return false;
     if (d.pathDeltas) unpackContours(d);
-    sources[id] = { normal: d.frames, disrupt: d.frames.filter((f) => f.t <= E.quench).concat(d.disruption) };
+    sources[id] = {
+      normal: makeSource(d.frames),
+      disrupt: makeSource(d.frames.filter((f) => f.t <= E.quench).concat(d.disruption)),
+    };
     data[id] = d;
     return true;
   }
   for (const id of Object.keys(labels)) register(id);
   function stream() {
-    return sources[state.config][state.end];
+    return sources[state.config][state.end].frames;
   }
   function prepare() {
     const chapters = base.concat(state.end === "normal" ? normal : crash).map((a) => [...a]);
@@ -256,12 +261,12 @@
   }
   const buf = new Float32Array(E.samples * E.levels.length * 2);
   function sample(t = state.t) {
-    const frames = stream(),
+    const { frames, pfPeaks } = sources[state.config][state.end],
       i = near(frames, t),
       a = frames[i],
       b = frames[i + 1],
       u = clamp((t - a.t) / (b.t - a.t));
-    const f = { t };
+    const f = { t, pfPeaks };
     const disrupted = state.end === "disrupt" && t > E.quench + 1e-10;
     const stable = t >= E.first && t <= E.last && !disrupted;
     for (let key in a) {
@@ -269,6 +274,8 @@
       if (b[key] !== undefined) f[key] = blend(a[key], b[key], u);
       else if (stable && a.gs) f[key] = a[key];
     }
+    // Take the magnitude after interpolation so a current reversal passes through zero.
+    f.pfOpacity = f.pf.map((v, i) => pfPeaks[i] > 0 ? clamp(Math.abs(v) / pfPeaks[i]) : 0);
     f.gs = stable;
     f.dis = disrupted;
     if (stable) {

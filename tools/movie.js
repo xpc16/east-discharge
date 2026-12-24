@@ -124,7 +124,7 @@
         heat = 0.55 * q;
       }
     }
-    Sim.torus.draw({ paths, heat, q: f.q95 || 5.6, phase: S.phase * 1.25 });
+    Sim.torus.draw({ paths, heat, q: f.q95 || 5.6, phase: S.phase * 1.25, pfOpacity: f.pfOpacity });
     c.drawImage(torus, x, y, w, h);
   }
   function title(v) {
@@ -191,8 +191,8 @@
       S.coil = coil;
       story.body =
         coil === 8
-          ? "上偏滤器场线圈 PF9 与 PF7 串联，电流相同，匝数和位置不同。与 PF9 同色的粗箭头指向外上方。"
-          : "外侧线圈 PF11 的电流与等离子体电流反向。与 PF11 同色的粗箭头指向内下方。";
+          ? "上偏滤器场线圈 PF9 与 PF7 串联，电流相同，匝数和位置不同。青色粗箭头表示 PF9 的作用，指向外上方。"
+          : "外侧线圈 PF11 的电流与等离子体电流反向。金色粗箭头表示 PF11 的作用，指向内下方。";
     } else if (force && a.i === 6) {
       story.body =
         "箭头从磁轴与各线圈中心连线穿出磁面的位置起画。方向和长度来自各线圈对整个等离子体的力，箭头旁标出幅值。";

@@ -8,9 +8,10 @@ const sim = window.Sim;
 const { coils, state, E } = sim;
 assert.equal(state.force, true);
 assert.equal(coils.length, 14);
-assert.equal(new Set(coils.map(c => c.color)).size, coils.length);
+assert.equal(new Set(coils.map(c => c.color)).size, 3);
 for (const [i, coil] of coils.entries()) {
   assert.match(coil.color, /^#[0-9a-f]{6}$/);
+  assert.equal(coil.color, sim.coilGroups[coil.group].color);
   assert.equal(coil.name, "PF" + (i + 1));
   assert.equal(coil.group, i < 6 ? "cs" : i < 10 ? "df" : "outer");
   assert.equal(Math.sign(coil.z), i % 2 ? -1 : 1);
@@ -34,17 +35,36 @@ function boundaryDistance([r, z], paths) {
   return Math.sqrt(least);
 }
 let equilibria = 0, interpolated = 0, vectors = 0, worst = 0, maxSumError = 0;
+let opacities = 0, zeroCrossings = 0;
 for (const id of Object.keys(sim.labels)) {
   state.config = id;
   for (const end of ["normal", "disrupt"]) {
     state.end = end;
     sim.prepare();
     const frames = sim.stream();
+    const peaks = coils.map((_, i) => Math.max(...frames.map(f => Math.abs(f.pf[i]))));
+    const maxima = coils.map(() => 0);
     for (let n = 0; n < frames.length; n++) {
       const ts = [frames[n].t];
-      if (n + 1 < frames.length) ts.push((frames[n].t + frames[n + 1].t) / 2);
+      if (n + 1 < frames.length) {
+        const a = frames[n], b = frames[n + 1];
+        ts.push((a.t + b.t) / 2);
+        for (let i = 0; i < coils.length; i++) {
+          if (a.pf[i] * b.pf[i] >= 0) continue;
+          const t = a.t + (b.t - a.t) * a.pf[i] / (a.pf[i] - b.pf[i]);
+          assert.ok(sim.sample(t).pfOpacity[i] < 1e-10, "fill at current reversal");
+          zeroCrossings++;
+        }
+      }
       for (const t of ts) {
         const f = sim.sample(t);
+        assert.deepEqual(f.pfPeaks, peaks);
+        for (let i = 0; i < coils.length; i++) {
+          const expected = peaks[i] ? Math.abs(f.pf[i]) / peaks[i] : 0;
+          assert.ok(Math.abs(f.pfOpacity[i] - expected) < 1e-12);
+          maxima[i] = Math.max(maxima[i], f.pfOpacity[i]);
+          opacities++;
+        }
         state.force = false;
         const stage = sim.copy(f);
         state.force = true;
@@ -98,7 +118,10 @@ for (const id of Object.keys(sim.labels)) {
         }
       }
     }
+    assert.deepEqual(maxima, peaks.map(peak => peak ? 1 : 0));
   }
 }
 assert.equal(equilibria, 4 * 348);
+assert.ok(zeroCrossings > 0);
+console.log({ opacities, zeroCrossings });
 console.log({ equilibria, interpolated, vectors, maxBoundaryDistance_m: worst, maxSumError_kN: maxSumError });

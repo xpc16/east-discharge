@@ -222,6 +222,8 @@
         c.shadowBlur = 0;
       }
       box(c, x - a / 2 - 1.5, y - b / 2 - 1.5, a + 3, b + 3, 2, "#081421");
+      // Only the winding fill and turns follow |I|. Keep the frame and ID legible at zero.
+      c.globalAlpha = f.pfOpacity[i];
       box(c, x - a / 2, y - b / 2, a, b, 1, col);
       for (let j = 1; j < Math.min(15, Math.ceil(b / 4)); j++) {
         let sy = y - b / 2 + (j * b) / Math.min(15, Math.ceil(b / 4));
@@ -249,6 +251,7 @@
           );
         }
       }
+      c.globalAlpha = 1;
       c.strokeStyle = col;
       c.lineWidth = 0.95;
       c.strokeRect(x - a / 2, y - b / 2, a, b);
@@ -312,6 +315,7 @@
       }
       c.restore();
     }
+    text(c, "填色  电流绝对值 / 本线圈峰值", w / 2, 14, font - 1, "#93abc2", "center", sans);
     text(c, "I / kA", w - 14, 15, font - 1, "#8ca2b9", "right", mono);
   }
   function fluxPath(paths, lev, weight = 0) {
@@ -450,7 +454,7 @@
   function arrow(c, a, b, color, selected) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < 0.05) return;
-    const width = Math.min(length * 0.27, selected ? 3.1 : 2.15);
+    const width = Math.min(length * 0.27, selected ? 3.65 : 2.65);
     const head = Math.min(length * 0.62, 4.2 * width);
     const flare = head * 0.53;
     c.save();
@@ -465,9 +469,6 @@
     c.lineTo(length - head, width / 2);
     c.lineTo(0, width / 2);
     c.closePath();
-    c.strokeStyle = "#071321";
-    c.lineWidth = Math.min(3.2, width * 1.25);
-    c.stroke();
     c.fillStyle = color;
     c.fill();
     c.restore();
@@ -532,8 +533,7 @@
     vectors.sort((a, b) => (a.i === active) - (b.i === active) || b.magnitude - a.magnitude);
     for (const { i, a, b } of vectors) {
       const col = windings[i].color, sel = i === active;
-      if (sel) dot(c, ...a, 4.75, col);
-      dot(c, ...a, sel ? 3.65 : 2.55, "#071321");
+      if (sel) dot(c, ...a, 4.75, col + "66");
       arrow(c, a, b, col, sel);
       dot(c, ...a, sel ? 2.25 : 1.45, col);
       hit.push({ i, a, b });
@@ -575,6 +575,11 @@
     c.restore();
     for (let j = 0; j < L; j++) {
       const path = j === L - 1 ? lc : fluxPath(p, j);
+      if (S.force && j === L - 1) {
+        // Subdue the bright pressure field behind the vectors, leaving the LCFS intact.
+        c.fillStyle = "#12193959";
+        c.fill(lc);
+      }
       c.strokeStyle = j === L - 1 ? "#72fff0" : j > 7 ? "#9beaffba" : "#fff7ee98";
       c.lineWidth = j === L - 1 ? (zoom ? 2.5 : 1.85) : zoom ? 1.25 : 0.82;
       c.stroke(path);
@@ -745,7 +750,8 @@
         a.name + " · " + a.tag +
         "　" +
         signed(f.pf[k], 3) +
-        " kA</b><span>" + a.role + "</span><span>" +
+        " kA</b><span>峰值 " + fmt(f.pfPeaks[k], 3) + " kA · 填色 " +
+        fmt(100 * f.pfOpacity[k], 1) + "%</span><span>" + a.role + "</span><span>" +
         a.turns +
         " 匝 · R " +
         fmt(a.r, 3) +

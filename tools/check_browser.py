@@ -42,21 +42,26 @@ def check_track(page):
 
 
 def check_force_colors(page):
-    """Check the actual drawing styles and match each arrow angle to its coil."""
+    """Check three shared colors, independent winding fills and unoutlined vectors."""
     assert page.locator("#force").get_attribute("aria-pressed") == "true"
     assert page.locator("#legend.vectors").count() == 1
     page.evaluate("""() => {
       const ctx=document.getElementById('rz').getContext('2d');
-      const original={rotate:ctx.rotate,fill:ctx.fill,strokeRect:ctx.strokeRect,fillText:ctx.fillText};
-      const names={}, arrows=new Map(), packs=[], style=document.createElement('span').style;
-      let angle=null;
+      const original={rotate:ctx.rotate,fill:ctx.fill,stroke:ctx.stroke,strokeRect:ctx.strokeRect,fillText:ctx.fillText};
+      const names={}, arrows=[], packs=[], style=document.createElement('span').style;
+      let angle=null, lastFill=null;
       ctx.rotate=function(a){angle=a; return original.rotate.call(this,a)};
+      ctx.stroke=function(...args){
+        if (angle!==null) throw Error('Unexpected arrow outline');
+        return original.stroke.apply(this,args);
+      };
       ctx.fill=function(...args){
-        if (angle!==null) { arrows.set(this.fillStyle,angle); angle=null; }
+        lastFill={color:this.fillStyle,alpha:this.globalAlpha};
+        if (angle!==null) { arrows.push({...lastFill,angle}); angle=null; }
         return original.fill.apply(this,args);
       };
       ctx.strokeRect=function(...args){
-        packs.push([this.fillStyle,this.strokeStyle]);
+        packs.push({...lastFill,outline:this.strokeStyle});
         return original.strokeRect.apply(this,args);
       };
       ctx.fillText=function(str,...args){
@@ -64,13 +69,21 @@ def check_force_colors(page):
         return original.fillText.call(this,str,...args);
       };
       try { Sim.drawSection(Sim.state.frame); } finally { Object.assign(ctx,original); }
-      for (const [i,{name,color}] of Sim.coils.entries()) {
+      if (new Set(arrows.map(a=>a.color)).size!==3 || arrows.length!==14)
+        throw Error('Expected 14 arrows in 3 colors');
+      for (const [i,{name,color,group}] of Sim.coils.entries()) {
         const [fr,fz]=Sim.state.frame.bycoil[i];
-        if (names[name]!==color || !arrows.has(color) ||
-            Math.abs(arrows.get(color)-Math.atan2(-fz,fr))>1e-6)
+        const match=arrows.findIndex(a=>a.color===color && a.alpha===1 &&
+            Math.abs(a.angle-Math.atan2(-fz,fr))<1e-6);
+        if (color!==Sim.coilGroups[group].color || names[name]!==color || match<0)
           throw Error(name+' label or arrow mismatch');
-        if (!Sim.state.zoom && (packs[i][0]!==color || packs[i][1]!==color))
-          throw Error(name+' body mismatch');
+        arrows.splice(match,1);
+        if (!Sim.state.zoom) {
+          const peak=Math.max(...Sim.stream().map(f=>Math.abs(f.pf[i])));
+          const opacity=peak ? Math.abs(Sim.state.frame.pf[i])/peak : 0;
+          if (packs[i].color!==color || packs[i].outline!==color || Math.abs(packs[i].alpha-opacity)>1e-6)
+            throw Error(name+' fill mismatch');
+        }
         const label=document.querySelector('[data-coil="'+i+'"] span');
         style.color=color;
         if (getComputedStyle(label).color!==style.color) throw Error(name+' table mismatch');
