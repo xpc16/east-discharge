@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>EAST · 托卡马克放电演化</title>
+    <link rel="icon" href="web/east.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="web/style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <div class="brand">
+          <img src="web/east.svg" width="43" height="43" alt="" /><b>EAST</b><span>托卡马克放电演化</span>
+        </div>
+        <nav class="switch configs" aria-label="平顶位形">
+          <button data-config="lsn" aria-pressed="true">下单零</button
+          ><button data-config="usn">上单零</button><button data-config="dn">双零</button
+          ><button data-config="lim">限制器</button>
+          <button
+            id="compareShapes"
+            data-icon="panels"
+            title="同一时刻对照四种位形"
+            aria-label="同一时刻对照四种位形"
+          >
+            对照
+          </button>
+        </nav>
+        <div class="topactions">
+          <div class="switch endings" aria-label="放电终止方式">
+            <button data-ending="normal" aria-pressed="true">正常降流</button
+            ><button data-ending="disrupt">破裂</button>
+          </div>
+          <div class="actions">
+            <button
+              class="icon"
+              id="film"
+              title="观看 / 下载演示视频"
+              aria-label="演示视频"
+              data-icon="video"
+            ></button>
+            <button
+              class="icon"
+              id="info"
+              title="模型、校验与数据"
+              aria-label="模型、校验与数据"
+              data-icon="book"
+            ></button>
+            <button class="icon" id="full" title="全屏" aria-label="全屏" data-icon="expand"></button>
+          </div>
+        </div>
+      </header>
+      <div class="workspace">
+        <aside class="story">
+          <div class="panel machine">
+            <div class="row head">
+              <h2><i data-icon="cube"></i>装置剖视</h2>
+              <button
+                class="icon"
+                id="reset3d"
+                data-icon="rotate"
+                aria-label="重置三维视角"
+                title="重置视角"
+              ></button>
+            </div>
+            <div class="viewport">
+              <canvas
+                id="torus"
+                title="拖动旋转，双击复位"
+                aria-label="由当前磁面绕对称轴旋转得到的三维等离子体与 EAST 线圈剖视"
+              ></canvas>
+            </div>
+            <div class="machineFoot row">
+              <span
+                ><i class="dot gold"></i>环向场 <b>B<sub>T</sub> 2.425</b> T</span
+              ><span id="drag"><i data-icon="drag"></i>拖动旋转</span>
+            </div>
+          </div>
+          <section class="panel narrative">
+            <div class="row stepRow"><span class="step" id="step"></span><span id="modelTag"></span></div>
+            <h1 id="stage"></h1>
+            <p id="story"></p>
+            <div class="stageDetail" id="detail"></div>
+          </section>
+        </aside>
+        <section class="panel section" id="slice">
+          <div class="row head">
+            <h2><i data-icon="field"></i>极向截面 <span id="topology"></span></h2>
+            <div class="actions">
+              <button id="force" class="chip" aria-pressed="false" data-icon="force">受力</button>
+              <button
+                id="zoom"
+                class="icon"
+                aria-pressed="false"
+                data-icon="zoom"
+                title="放大等离子体"
+                aria-label="放大等离子体"
+              ></button>
+              <button
+                id="focus"
+                class="icon"
+                data-icon="focus"
+                title="展开截面"
+                aria-label="展开截面"
+              ></button>
+            </div>
+          </div>
+          <div class="viewport cross">
+            <canvas id="rz" aria-label="R-Z 平面磁面、磁轴、X 点、打击点与每个极向场线圈的电流"></canvas>
+            <div id="mapTip" hidden></div>
+            <div id="overlay" hidden></div>
+          </div>
+          <div class="row legend" id="legend"></div>
+        </section>
+        <section class="panel signals">
+          <div class="tabs" role="tablist" aria-label="诊断面板">
+            <button data-tab="waves" role="tab" aria-selected="true">参数演化</button>
+            <button data-tab="coils" role="tab" aria-selected="false">线圈与力</button>
+            <button data-tab="profiles" role="tab" aria-selected="false">径向剖面</button>
+          </div>
+          <div id="waves" class="tabpage">
+            <div class="viewport plot"><canvas id="traces" aria-label="可拖动的放电时间波形图"></canvas></div>
+            <div class="metrics" id="metrics"></div>
+          </div>
+          <div id="coils" hidden class="tabpage">
+            <div id="coilRows"></div>
+            <div class="viewport"><canvas id="coilHistory" aria-label="选中线圈的电流波形"></canvas></div>
+            <div class="coilCopy" id="coilCopy"></div>
+          </div>
+          <div id="profiles" hidden class="tabpage">
+            <div class="viewport">
+              <canvas
+                id="radial"
+                aria-label="电子温度、电子密度、压力与环向电流密度随归一化极向磁通半径变化"
+              ></canvas>
+            </div>
+            <div class="profileCopy" id="profileCopy"></div>
+          </div>
+        </section>
+      </div>
+      <footer class="panel controls">
+        <div class="transport">
+          <button id="play" class="play" data-icon="play" aria-label="播放"><span>播放全程</span></button>
+          <button
+            id="restart"
+            class="icon"
+            data-icon="rewind"
+            title="回到零场准备"
+            aria-label="回到零场准备"
+          ></button>
+          <div class="clock">
+            <span class="clockLabel">放电时间</span><strong id="time"></strong><span>s</span>
+          </div>
+        </div>
+        <div id="timeline">
+          <div id="track">
+            <div id="segments"></div>
+            <div id="progress"></div>
+            <div id="thumb"></div>
+            <input type="range" id="scrub" aria-label="放电进度" min="0" max="100000" step="1" value="0" />
+          </div>
+          <div id="chapters"></div>
+          <div id="timeHint" hidden></div>
+        </div>
+        <div class="speed">
+          <button
+            class="icon"
+            id="loop"
+            data-icon="repeat"
+            aria-pressed="false"
+            title="循环播放"
+            aria-label="循环播放"
+          ></button>
+          <label
+            ><select id="rate" aria-label="播放速度" title="演示速度会放慢击穿和破裂">
+              <option value="1">演示 1×</option>
+              <option value="0.5">演示 0.5×</option>
+              <option value="2">演示 2×</option>
+              <option value="real">物理原速</option></select
+            ><i data-icon="down"></i
+          ></label>
+        </div>
+      </footer>
+      <div class="footnote row">
+        <span>轴对称准静态模拟 · 参考 EAST #156715 <span class="dim"> / 非实测回放</span></span
+        ><span id="hint">空格播放或暂停　← → 逐帧　点击阶段跳转</span>
+      </div>
+    </main>
+    <dialog id="modal">
+      <div class="modalHead row">
+        <h2 id="modalTitle"></h2>
+        <button id="close" class="icon" data-icon="close" aria-label="关闭"></button>
+      </div>
+      <div id="modalBody"></div>
+    </dialog>
+    <noscript>请在浏览器中启用 JavaScript 以播放放电演示。</noscript>
+    <script src="web/machine.js"></script>
+    <script src="web/lsn.js"></script>
+    <script src="web/usn.js"></script>
+    <script src="web/dn.js"></script>
+    <script src="web/lim.js"></script>
+    <script src="web/torus.js"></script>
+    <script src="web/player.js"></script>
+    <script src="web/section.js"></script>
+    <script src="web/signals.js"></script>
+    <script src="web/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+*.mp4 binary
+data/*.csv -text whitespace=cr-at-eol
+# Keep upstream machine geometry byte for byte, including its fixed-width spacing.
+data/*.xml -text -whitespace
+web/lsn.js -diff linguist-generated=true
+web/usn.js -diff linguist-generated=true
+web/dn.js -diff linguist-generated=true
+web/lim.js -diff linguist-generated=true
+web/machine.js -diff linguist-generated=true
+web/torus.js -diff linguist-generated=true
+*.command text eol=lf

@@ -1,0 +1,15 @@
+.work/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+.ruff_cache/
+EAST-离线演示.zip
+EAST-离线演示.part
+/.env
+/.env.*
+*.pem
+*.key
+/Caddy路径部署指南.md
+/Caddy 路径部署指南.md

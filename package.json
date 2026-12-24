@@ -1,0 +1,17 @@
+{
+  "name": "east-discharge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EAST axisymmetric plasma discharge visualisation",
+  "scripts": {
+    "build:3d": "esbuild tools/torus.js --bundle --format=iife --minify --legal-comments=inline --outfile=web/torus.js",
+    "model": "VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python -m model.build",
+    "test": ".venv/bin/python -m unittest discover -s tests"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
